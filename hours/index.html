@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="V&amp;CL Hours">
+<title>V&amp;CL driver hours</title>
+<style>
+:root{color-scheme:light;--ink:#111;--mute:#5c5c58;--plane:#ececE8;--line:#c4c4bf;--acc:#ffe600;--bad:#b3261e;--ok:#1f6f3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.45 system-ui,-apple-system,sans-serif}
+header{background:var(--ink);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px}
+header b{color:var(--acc);font-size:20px}header a{color:#fff;margin-left:auto;font-size:15px}
+main{max-width:620px;margin:0 auto;padding:14px 16px 60px}
+h1{font-size:26px;margin:6px 0 10px}h2{font-size:19px;margin:22px 0 8px}
+section{background:var(--plane);border-radius:12px;padding:14px;margin:10px 0}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input{font:inherit;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:#fff}
+button{font:inherit;font-weight:700;width:100%;min-height:54px;padding:0 16px;border:0;border-radius:11px;background:var(--acc);color:#111;margin-top:10px;cursor:pointer}
+button.alt{background:var(--ink);color:#fff}button.ghost{background:#fff;border:1px solid var(--line)}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid #0a58ca;outline-offset:2px}
+.msg{font-weight:600;margin:8px 0;min-height:1.3em}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.line{display:flex;justify-content:space-between;gap:10px;padding:3px 0}.line b{text-align:right}
+.note{color:var(--mute);font-size:15px}
+.chips{display:flex;gap:8px}.chips button{margin:0;min-height:46px;background:#fff;border:1px solid var(--line)}.chips button[aria-pressed=true]{background:var(--ink);color:var(--acc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.flag{color:var(--bad);font-weight:600}
+.day{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+</style></head><body>
+<header><b>V&amp;CL</b> Hours <a href="#" id="out" hidden>Sign out</a></header>
+<main><div class="msg" id="msg" role="status" aria-live="polite"></div><div id="app"><p class="note">Loading…</p></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script>
+{
+const db = supabase.createClient("https://mwzqmfirhdoqmxoabayr.supabase.co", "sb_publishable_6K0VBdEW8-OqOc28G3ChbA_ZZaCXy_W");
+const $ = id => document.getElementById(id);
+const app = $("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const say = (t, cls) => { $("msg").textContent = t || ""; $("msg").className = "msg " + (cls || ""); };
+const MAX_ON = 14 * 60, MAX_DRIVE = 11 * 60;
+const localDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const clock = s => s ? new Date(s).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "—";
+const dayLabel = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+const hm = m => m == null ? "—" : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+const onMin = d => d.on_duty_minutes ?? (d.on_duty_at ? Math.round(((d.off_duty_at ? new Date(d.off_duty_at) : new Date()) - new Date(d.on_duty_at)) / 6e4) : null);
+const flagsOf = (on, drive) => [on > MAX_ON && "Over 14 hours on duty", drive > MAX_DRIVE && "Over 11 hours driving"].filter(Boolean);
+let me = null, rec = null, count = 8, online = true;
+
+async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
+
+async function start() {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return signIn();
+  $("out").hidden = false; $("out").onclick = async e => { e.preventDefault(); localStorage.removeItem("vncl_rec"); await db.auth.signOut(); location.reload(); };
+  me = session.user;
+  await refresh();
+}
+function signIn() {
+  app.innerHTML = `<h1>Driver sign in</h1><form id="f"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+  <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required><button>Sign in</button></form>
+  <p class="note">On iPhone: after signing in, tap Share, then Add to Home Screen, so it opens like an app.</p>`;
+  $("f").onsubmit = async e => {
+    e.preventDefault(); say("Signing in…");
+    const { error } = await db.auth.signInWithPassword({ email: $("em").value.trim(), password: $("pw").value });
+    if (error) return say(error.message.includes("Invalid") ? "Wrong email or password." : error.message, "bad");
+    say(""); start();
+  };
+}
+
+async function refresh() {
+  try {
+    const from = localDay(new Date(Date.now() - 14 * 864e5));
+    const p = await q(db.from("profiles").select("id,full_name,company_id,home_base_id").eq("id", me.id).single());
+    const [days, company, bases, trucks] = await Promise.all([
+      q(db.from("duty_days").select("*").eq("driver_id", me.id).gte("day", from).order("day", { ascending: false })),
+      p.company_id ? q(db.from("companies").select("legal_name,dba,usdot_number,mc_number,address").eq("id", p.company_id).maybeSingle()) : null,
+      q(db.from("home_bases").select("id,name,address,is_default")),
+      q(db.from("trucks").select("id,number")),
+    ]);
+    const base = bases.find(b => b.id === p.home_base_id) || bases.find(b => b.is_default) || bases[0] || null;
+    rec = { profile: p, company, base, days, trucks: Object.fromEntries(trucks.map(t => [t.id, t.number])), savedAt: new Date().toISOString() };
+    localStorage.setItem("vncl_rec", JSON.stringify(rec)); online = true;
+  } catch (e) {
+    rec = JSON.parse(localStorage.getItem("vncl_rec") || "null"); online = false;
+    if (!rec) { app.innerHTML = ""; return say("No signal and no saved copy yet.", "bad"); }
+  }
+  draw();
+}
+
+function draw() {
+  const today = localDay(), d = rec.days.find(x => x.day === today);
+  const on = d ? onMin(d) : null, fl = d ? [...new Set([...(d.flags || []), ...flagsOf(on, d.driving_minutes)])] : [];
+  app.innerHTML = `${online ? "" : `<p class="flag">No signal. Showing the copy saved at ${clock(rec.savedAt)}.</p>`}
+  <h1>Today</h1>
+  <section>
+   <div class="note">${esc(rec.profile.full_name)} · ${esc(rec.company?.legal_name || "company not set")} · home base ${esc(rec.base?.name || "—")}</div>
+   ${!d ? `<p>You are not on duty yet.</p><button id="startD">Start my day now</button>`
+   : `<div class="line"><span>On duty</span><b>${clock(d.on_duty_at)}</b></div>
+      <div class="line"><span>Released</span><b>${d.off_duty_at ? clock(d.off_duty_at) : "still on duty"}</b></div>
+      <div class="line"><span>Total on duty</span><b>${hm(on)}</b></div>
+      ${fl.map(f => `<div class="flag">${esc(f)}</div>`).join("")}
+      ${d.signed_at ? `<p class="ok"><b>Signed by ${esc(d.signed_name)} at ${clock(d.signed_at)}</b></p>` : `
+       ${d.off_duty_at ? "" : `<button id="endD" class="alt">End my day now</button>`}
+       <h2>Sign your hours</h2>
+       <div class="two"><div><label for="dh">Driving hours</label><input id="dh" inputmode="numeric" value="${d.driving_minutes != null ? Math.floor(d.driving_minutes / 60) : ""}"></div>
+       <div><label for="dm">Minutes</label><input id="dm" inputmode="numeric" value="${d.driving_minutes != null ? d.driving_minutes % 60 : ""}"></div></div>
+       <label for="nt">Notes (optional)</label><input id="nt" value="${esc(d.notes || "")}">
+       <label for="nm">Type your full name to sign</label><input id="nm" value="${esc(rec.profile.full_name || "")}">
+       <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="cert" style="width:24px;min-height:24px"> I certify these hours are true and correct.</label>
+       <button id="sign" ${d.off_duty_at ? "" : "disabled"}>Sign</button>${d.off_duty_at ? "" : `<p class="note">End your day first, then sign.</p>`}`}`}
+  </section>
+  <h2>Pulled over?</h2>
+  <section><p class="note">Show the officer your hours, or send them as a PDF. Today counts as 1 day.</p>
+   <div class="chips">${[3, 8, 14].map(n => `<button aria-pressed="${n === count}" data-n="${n}">${n} days</button>`).join("")}</div>
+   <div id="list"></div>
+   <button id="pdf">Show or send PDF</button>
+   <label for="oe">Officer's email</label><input id="oe" type="email" placeholder="officer@agency.gov">
+   <button class="alt" id="mail">Email to officer</button>
+   <p class="note">Email opens your Mail app with the record. On iPhone, Show or send PDF lets you pick Mail, Messages or AirDrop with the PDF attached.</p>
+  </section>`;
+  drawList();
+  app.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { count = +b.dataset.n; app.querySelectorAll("[data-n]").forEach(x => x.setAttribute("aria-pressed", x === b)); drawList(); });
+  const act = (id, f) => { const b = $(id); if (b) b.onclick = async () => { b.disabled = true; say(""); try { await f(); } catch (e) { say(e.message || "Something went wrong.", "bad"); } b.disabled = false; }; };
+  act("startD", async () => { await q(db.from("duty_days").insert({ driver_id: me.id, day: today, on_duty_at: new Date().toISOString(), home_base_id: rec.base?.id || null })); await refresh(); say("You are on duty.", "ok"); });
+  act("endD", async () => { await q(db.from("duty_days").update({ off_duty_at: new Date().toISOString() }).eq("id", d.id)); await refresh(); say("Released from duty. Now sign your hours.", "ok"); });
+  act("sign", async () => {
+    if (!$("cert").checked) throw new Error("Check the certify box first.");
+    const name = $("nm").value.trim(); if (name.length < 3) throw new Error("Type your full name.");
+    const drive = (parseInt($("dh").value) || 0) * 60 + (parseInt($("dm").value) || 0);
+    if (drive > on) throw new Error("Driving time can't be more than time on duty.");
+    await q(db.from("duty_days").update({ driving_minutes: drive, notes: $("nt").value.trim() || null, flags: flagsOf(on, drive), signed_name: name, signed_at: new Date().toISOString() }).eq("id", d.id));
+    await refresh(); say("Signed. Thank you.", "ok");
+  });
+  act("pdf", async () => { const f = makePdf(); log("share", null);
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: "Driver time record" }); } catch (e) { if (e.name !== "AbortError") throw e; } }
+    else window.open(URL.createObjectURL(f), "_blank"); });
+  act("mail", async () => {
+    const to = $("oe").value.trim(); if (!/^\S+@\S+\.\S+$/.test(to)) throw new Error("Type the officer's email.");
+    const f = makePdf(); log("email", to);
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: "Driver time record", text: `For ${to}` }); say(`Pick Mail and send it to ${to}.`, "ok"); return; } catch (e) { if (e.name === "AbortError") return; } }
+    location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent("Driver time record: " + rec.profile.full_name)}&body=${encodeURIComponent(textRecord())}`;
+  });
+}
+
+const shown = () => { const from = localDay(new Date(Date.now() - (count - 1) * 864e5)); return rec.days.filter(d => d.day >= from).sort((a, b) => a.day < b.day ? 1 : -1); };
+function drawList() {
+  const ds = shown();
+  $("list").innerHTML = (ds.length ? ds.map(d => `<div class="day"><b>${dayLabel(d.day)}</b>
+    <div class="line"><span>On duty</span><b>${clock(d.on_duty_at)}</b></div><div class="line"><span>Released</span><b>${d.off_duty_at ? clock(d.off_duty_at) : "in progress"}</b></div>
+    <div class="line"><span>Total on duty</span><b>${hm(onMin(d))}</b></div><div class="line"><span>Driving</span><b>${hm(d.driving_minutes)}</b></div>
+    <div class="line"><span>Signed</span><b>${esc(d.signed_name || "not yet")}</b></div>${(d.flags || []).map(f => `<div class="flag">${esc(f)}</div>`).join("")}</div>`).join("")
+    : `<p class="note">No time records in these days.</p>`) + `<div class="day line"><span>Total on duty</span><b>${hm(ds.reduce((s, d) => s + (onMin(d) || 0), 0))}</b></div>`;
+}
+function header() {
+  const c = rec.company || {};
+  return [`Driver: ${rec.profile.full_name || ""}`, `Motor carrier: ${c.legal_name || "—"}${c.dba ? ` (DBA ${c.dba})` : ""}`, `USDOT: ${c.usdot_number || "—"}    MC: ${c.mc_number || "—"}`,
+    `Carrier address: ${c.address || "—"}`, `Home base (work reporting location): ${rec.base?.name || "—"} ${rec.base?.address || ""}`,
+    `Period: last ${count} days through ${dayLabel(localDay())}    Printed ${new Date().toLocaleString("en-US")}`];
+}
+function textRecord() {
+  return "Driver's time record: short-haul exception, 49 CFR 395.1(e)(1)\n" + header().join("\n") + "\n\n" +
+    shown().map(d => `${dayLabel(d.day)}: on duty ${clock(d.on_duty_at)}, released ${d.off_duty_at ? clock(d.off_duty_at) : "in progress"}, total ${hm(onMin(d))}, driving ${hm(d.driving_minutes)}, signed ${d.signed_name || "not yet"}`).join("\n");
+}
+function makePdf() {
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit: "pt", format: "letter" });
+  let y = 46; const m = 36;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text("Driver's time record: short-haul exception, 49 CFR 395.1(e)(1)", m, y); y += 20;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); header().forEach(t => { doc.text(t, m, y); y += 13; }); y += 6;
+  const cols = [m, m + 110, m + 175, m + 240, m + 320, m + 380, m + 440], heads = ["Date", "Truck", "On duty", "Released", "Total on duty", "Driving", "Signed"];
+  doc.setFont("helvetica", "bold"); heads.forEach((h, i) => doc.text(h, cols[i], y)); y += 5; doc.line(m, y, 576, y); y += 13; doc.setFont("helvetica", "normal");
+  let tot = 0;
+  for (const d of shown()) {
+    if (y > 720) { doc.addPage(); y = 46; }
+    const on = onMin(d); tot += on || 0;
+    [dayLabel(d.day), rec.trucks[d.truck_id] || "—", clock(d.on_duty_at), d.off_duty_at ? clock(d.off_duty_at) : "in progress", hm(on), hm(d.driving_minutes), d.signed_name || "not yet"].forEach((v, i) => doc.text(String(v), cols[i], y));
+    y += 12; if ((d.flags || []).length) { doc.setFontSize(8); doc.text("Note: " + d.flags.join("; "), cols[1], y); doc.setFontSize(9.5); y += 11; }
+    doc.setDrawColor(170); doc.line(m, y - 8, 576, y - 8); y += 4;
+  }
+  y += 8; doc.setFont("helvetica", "bold"); doc.text(`Total on duty, shown days: ${hm(tot)}`, m, y); y += 14;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+  doc.text("Days not shown were not worked for this carrier, or are outside the period requested.", m, y); y += 11;
+  doc.text("Limits under this exception: within 150 air miles of the home base, released within 14 hours, 11 hours driving, 10 hours off between shifts.", m, y);
+  const name = `time-record-${(rec.profile.full_name || "driver").replace(/[^A-Za-z0-9]+/g, "-")}-${localDay()}.pdf`;
+  return new File([doc.output("blob")], name, { type: "application/pdf" });
+}
+function log(method, to) {
+  db.from("roadside_shares").insert({ driver_id: me.id, from_day: localDay(new Date(Date.now() - (count - 1) * 864e5)), to_day: localDay(), method, sent_to: to }).then(() => {}, () => {});
+}
+start().catch(e => say(e.message, "bad"));
+}
+</script>
+</body></html>

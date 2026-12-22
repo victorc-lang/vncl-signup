@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>V&amp;CL carrier sign-up</title>
+<style>
+:root{color-scheme:light;--ink:#111;--mute:#5c5c58;--plane:#ececE8;--line:#c4c4bf;--acc:#ffe600;--bad:#b3261e;--ok:#1f6f3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+header{background:var(--ink);color:#fff;padding:18px max(16px,5vw)}
+header b{color:var(--acc)}
+main{max-width:760px;margin:0 auto;padding:16px max(16px,5vw) 60px}
+h1{font-size:28px;line-height:1.1;margin:8px 0}h2{font-size:20px;margin:28px 0 8px}
+section{background:var(--plane);border-radius:12px;padding:16px;margin:12px 0}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,select{font:inherit;width:100%;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+input[type=file]{padding:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 12px}
+button{font:inherit;font-weight:700;min-height:50px;padding:0 18px;border:0;border-radius:10px;background:var(--acc);color:#111;margin-top:14px;cursor:pointer}
+button.alt{background:var(--ink);color:#fff}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid #0a58ca;outline-offset:2px}
+.msg{font-weight:600;margin:10px 0}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;background:#fff;margin:2px 4px 2px 0}
+.tag.ok{background:var(--ok);color:#fff}.tag.wait{background:var(--acc)}
+.driver{border-top:1px solid var(--line);padding:12px 0}
+.note{color:var(--mute);font-size:14px}
+</style></head><body>
+<header><b>V&amp;CL</b> · V &amp; C Logistics LLC</header>
+<main>
+<h1 id="title">Carrier sign-up</h1>
+<p class="note" id="intro">Loading…</p>
+<div class="msg" id="msg" role="status"></div>
+<div id="app"></div>
+</main>
+<script>
+{
+const FN = "https://mwzqmfirhdoqmxoabayr.supabase.co/functions/v1/onboarding";
+const KEY = "sb_publishable_6K0VBdEW8-OqOc28G3ChbA_ZZaCXy_W";
+const token = (location.hash.match(/[0-9a-f]{48}/) || [])[0] || "";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const say = (t, cls) => { $("msg").textContent = t || ""; $("msg").className = "msg " + (cls || ""); };
+
+async function call(action, form) {
+  const f = form || new FormData();
+  f.set("token", token); f.set("action", action);
+  const r = await fetch(FN, { method: "POST", body: f, headers: { apikey: KEY, Authorization: "Bearer " + KEY } });
+  const j = await r.json().catch(() => ({ error: "No answer from the server. Try again." }));
+  if (!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
+  return j;
+}
+
+const docTag = (docs, kind, label) => {
+  const d = (docs || []).filter(x => x.kind === kind).sort((a, b) => (a.expires_on < b.expires_on ? 1 : -1))[0];
+  if (!d) return `<span class="tag wait">${label}: needed</span>`;
+  return `<span class="tag ${d.status === "verified" ? "ok" : ""}">${label}: ${d.status === "verified" ? "approved" : "received"}${d.expires_on ? " · exp " + esc(d.expires_on) : ""}</span>`;
+};
+
+function companyView(s) {
+  const c = s.company || {};
+  const w9 = (s.company_docs || []).some(d => d.kind === "w9");
+  const ucr = (s.company_docs || []).filter(d => d.kind === "ucr").map(d => d.ucr_year);
+  const yr = new Date().getFullYear();
+  $("title").textContent = "Carrier sign-up: " + (c.legal_name || "your company");
+  $("intro").textContent = "Fill in your company, add each driver with their license and medical certificate, and upload your W-9 and UCR receipt. Your insurance agent sends the insurance certificate through their own link. V&CL reviews everything before you get your phones.";
+  $("app").innerHTML = `
+  <h2>1. Company</h2>
+  <section><form id="fCompany" class="grid">
+    ${[["legal_name","Legal company name",c.legal_name],["dba","DBA (if any)",c.dba],["usdot_number","USDOT number",c.usdot_number],["mc_number","MC number",c.mc_number],
+       ["owner_name","Owner name",c.owner_name],["phone","Phone",c.phone],["email","Email",c.email],["address","Business address",c.address]]
+      .map(([n,l,v]) => `<div><label for="c_${n}">${l}</label><input id="c_${n}" name="${n}" value="${esc(v)}"></div>`).join("")}
+    <div><label for="c_mc_active_since">MC active since</label><input type="date" id="c_mc_active_since" name="mc_active_since" value="${esc(c.mc_active_since)}"></div>
+    <div><button type="submit">Save company</button></div>
+  </form></section>
+
+  <h2>2. Company documents</h2>
+  <section>
+    <span class="tag ${w9 ? "ok" : "wait"}">W-9: ${w9 ? "received" : "needed"}</span>
+    <span class="tag ${ucr.includes(yr) ? "ok" : "wait"}">UCR ${yr}: ${ucr.includes(yr) ? "received" : "needed"}</span>
+    <span class="tag ${s.insurance_received ? "ok" : "wait"}">Insurance: ${s.insurance_received ? "received from agent" : "waiting for your agent"}</span>
+    <form id="fW9"><label for="w9file">W-9 (PDF or photo)</label><input type="file" id="w9file" name="file" accept="application/pdf,image/*" required><button type="submit" class="alt">Upload W-9</button></form>
+    <form id="fUcr" class="grid">
+      <div><label for="ucryear">UCR year</label><select id="ucryear" name="ucr_year"><option>${yr}</option><option>${yr + 1}</option></select></div>
+      <div><label for="ucrfile">UCR paid receipt</label><input type="file" id="ucrfile" name="file" accept="application/pdf,image/*" required></div>
+      <div><button type="submit" class="alt">Upload UCR</button></div>
+    </form>
+    <p class="note">The certificate of insurance must come from your insurance agent. V&CL sends your agent a separate link.</p>
+  </section>
+
+  <h2>3. Drivers</h2>
+  <section>
+    ${(s.drivers || []).map(d => `<div class="driver"><b>${esc(d.full_name)}</b> <span class="note">${esc(d.email || "")} ${esc(d.phone || "")}</span><br>
+      ${docTag(d.docs, "license", "License")} ${docTag(d.docs, "medical", "Medical certificate")}
+      <details><summary>Add license or medical certificate</summary>
+      <form class="fDoc grid" data-id="${esc(d.id)}">
+        <div><label>Document</label><select name="kind"><option value="license">Driver license</option><option value="medical">Medical certificate</option></select></div>
+        <div><label>Number</label><input name="number"></div>
+        <div><label>State</label><input name="state" maxlength="2"></div>
+        <div><label>Class (license)</label><input name="license_class" maxlength="3" placeholder="A, B…"></div>
+        <div><label>Expires</label><input type="date" name="expires_on" required></div>
+        <div><label>Front photo</label><input type="file" name="front" accept="image/*,application/pdf" required></div>
+        <div><label>Back photo</label><input type="file" name="back" accept="image/*,application/pdf"></div>
+        <div><button type="submit">Upload</button></div>
+      </form></details></div>`).join("") || '<p class="note">No drivers yet.</p>'}
+    <form id="fDriver" class="grid">
+      <div><label for="d_name">Driver full name</label><input id="d_name" name="full_name" required></div>
+      <div><label for="d_email">Driver email (they sign in to the app with it)</label><input id="d_email" type="email" name="email"></div>
+      <div><label for="d_phone">Driver phone</label><input id="d_phone" type="tel" name="phone"></div>
+      <div><button type="submit" class="alt">Add driver</button></div>
+    </form>
+  </section>`;
+  const bind = (id, action, done) => { const f = $(id); if (f) f.addEventListener("submit", e => submit(e, action, f, done)); };
+  bind("fCompany", "save_company", "Company saved.");
+  bind("fW9", "company_doc", "W-9 uploaded.", ); $("fW9").insertAdjacentHTML("beforeend", '<input type="hidden" name="kind" value="w9">');
+  bind("fUcr", "company_doc", "UCR receipt uploaded."); $("fUcr").insertAdjacentHTML("beforeend", '<input type="hidden" name="kind" value="ucr">');
+  bind("fDriver", "add_driver", "Driver added. Now add their license and medical certificate.");
+  document.querySelectorAll(".fDoc").forEach(f => f.addEventListener("submit", e => {
+    f.insertAdjacentHTML("beforeend", `<input type="hidden" name="company_driver_id" value="${esc(f.dataset.id)}">`);
+    submit(e, "driver_doc", f, "Document uploaded.");
+  }));
+}
+
+function agentView(s) {
+  const c = s.company || {};
+  $("title").textContent = "Certificate of insurance for " + (c.legal_name || "a carrier");
+  $("intro").textContent = "This link is for the carrier's insurance agent. Please upload the current certificate of insurance naming V & C Logistics LLC as certificate holder, and fill in the limits.";
+  const last = (s.insurance || [])[0];
+  $("app").innerHTML = `
+  ${last ? `<p class="note">Last certificate received expires ${esc(last.expires_on)}.</p>` : ""}
+  <section><form id="fIns" class="grid">
+    ${[["agent_name","Agent name",1],["agent_agency","Agency",0],["agent_email","Agent email",1],["insurer","Insurance company",0],["policy_number","Policy number",0]]
+      .map(([n,l,r]) => `<div><label for="i_${n}">${l}</label><input id="i_${n}" name="${n}" ${n === "agent_email" ? 'type="email"' : ""} ${r ? "required" : ""}></div>`).join("")}
+    <div><label for="i_eff">Effective date</label><input type="date" id="i_eff" name="effective_on"></div>
+    <div><label for="i_exp">Expiration date</label><input type="date" id="i_exp" name="expires_on" required></div>
+    ${[["auto_liability_limit","Auto liability per occurrence ($)","1000000"],["cargo_limit","Cargo ($)","100000"],["general_liability_occurrence","General liability per occurrence ($)","1000000"],
+       ["general_liability_aggregate","General liability aggregate ($)","2000000"],["trailer_interchange_limit","Trailer interchange ($, if semis)","50000"],["employers_liability_limit","Employers liability ($, if employees)","100000"]]
+      .map(([n,l,p]) => `<div><label for="i_${n}">${l}</label><input id="i_${n}" name="${n}" inputmode="numeric" placeholder="${p}"></div>`).join("")}
+    <div><label for="i_wc">Workers' compensation</label><select id="i_wc" name="workers_comp"><option value="">Not included</option><option value="yes">Included</option></select></div>
+    <div><label for="i_file">Certificate of insurance (PDF)</label><input type="file" id="i_file" name="certificate" accept="application/pdf,image/*" required></div>
+    <div><button type="submit">Send certificate</button></div>
+  </form></section>`;
+  $("fIns").addEventListener("submit", e => submit(e, "insurance", $("fIns"), "Certificate received. Thank you."));
+}
+
+let busy = false;
+async function submit(e, action, form, done) {
+  e.preventDefault(); if (busy) return; busy = true;
+  const btn = form.querySelector("button"); if (btn) btn.disabled = true;
+  say("Sending…");
+  try { const s = await call(action, new FormData(form)); render(s); say(done, "ok"); window.scrollTo({ top: 0 }); }
+  catch (err) { say(err.message, "bad"); }
+  busy = false; if (btn) btn.disabled = false;
+}
+
+function render(s) { (s.purpose === "agent" ? agentView : companyView)(s); }
+
+if (!token) { $("intro").textContent = ""; say("This page needs the private link V&CL sent you.", "bad"); }
+else call("info").then(render).catch(err => { $("intro").textContent = ""; say(err.message, "bad"); });
+}
+</script>
+</body></html>

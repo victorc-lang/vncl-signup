@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>V&amp;CL office</title>
+<style>
+:root{color-scheme:light;--ink:#111;--mute:#5c5c58;--plane:#ececE8;--line:#c4c4bf;--acc:#ffe600;--bad:#b3261e;--ok:#1f6f3a;--warn:#8a5a00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+header{background:var(--ink);color:#fff;padding:12px max(14px,3vw);display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header b{color:var(--acc);font-size:20px}
+header .who{margin-left:auto;font-size:14px;color:#ccc}
+nav{display:flex;gap:4px;overflow-x:auto;padding:8px max(14px,3vw);border-bottom:1px solid var(--line);background:#fff;position:sticky;top:52px;z-index:4}
+nav button{flex:0 0 auto;background:none;color:var(--ink);min-height:40px;margin:0;font-weight:600;padding:0 12px;border-radius:99px;white-space:nowrap}
+nav button[aria-current=page]{background:var(--ink);color:var(--acc)}
+nav .count{display:inline-block;background:var(--bad);color:#fff;border-radius:99px;font-size:12px;padding:0 7px;margin-left:4px}
+main{max-width:1100px;margin:0 auto;padding:14px max(14px,3vw) 60px}
+h1{font-size:26px;margin:6px 0 10px}h2{font-size:19px;margin:22px 0 8px}h3{font-size:16px;margin:14px 0 6px}
+section,.card{background:var(--plane);border-radius:12px;padding:14px;margin:10px 0}
+.card.click{cursor:pointer}.card.click:hover{outline:2px solid var(--ink)}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+input,select,textarea{font:inherit;width:100%;min-height:42px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+textarea{min-height:70px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:0 12px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+button{font:inherit;font-weight:700;min-height:42px;padding:0 14px;border:0;border-radius:9px;background:var(--acc);color:#111;margin:6px 6px 0 0;cursor:pointer}
+button.alt{background:var(--ink);color:#fff}button.ghost{background:#fff;border:1px solid var(--line)}button.no{background:var(--bad);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #0a58ca;outline-offset:2px}
+.msg{font-weight:600;margin:8px 0;min-height:1.4em}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:99px;background:#fff;margin:2px 4px 2px 0;white-space:nowrap}
+.tag.ok{background:var(--ok);color:#fff}.tag.wait{background:var(--acc)}.tag.bad{background:var(--bad);color:#fff}
+.row{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap}.row>*{min-width:auto}.row .grow{flex:1}
+.note{color:var(--mute);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:10px;overflow:hidden}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--plane);vertical-align:top}
+th{background:var(--plane);font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}.thumbs a{display:block}.thumbs img{width:150px;height:110px;object-fit:cover;border-radius:8px;background:#ddd}
+.copy{display:flex;gap:6px}.copy input{font-family:ui-monospace,monospace;font-size:13px}
+.need li{margin:3px 0}
+#signin{max-width:420px;margin:40px auto}
+</style></head><body>
+<header><b>V&amp;CL</b> Office <span class="who" id="who"></span></header>
+<nav id="nav" hidden></nav>
+<main>
+<div class="msg" id="msg" role="status" aria-live="polite"></div>
+<div id="app"><p class="note">Loading…</p></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+<script>
+{
+const URL_ = "https://mwzqmfirhdoqmxoabayr.supabase.co";
+const KEY = "sb_publishable_6K0VBdEW8-OqOc28G3ChbA_ZZaCXy_W";
+const SIGNUP = new URL("../", location.href).href;   // sign-up page lives one folder up
+const db = supabase.createClient(URL_, KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const say = (t, cls) => { $("msg").textContent = t || ""; $("msg").className = "msg " + (cls || ""); };
+const app = $("app");
+const tz = "America/New_York";
+const dt = s => s ? new Date(s).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
+const dd = s => s ? new Date(s + (s.length === 10 ? "T12:00:00" : "")).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
+const hm = m => m == null ? "—" : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+const daysLeft = d => d ? Math.round((new Date(d + "T12:00:00") - new Date()) / 864e5) : null;
+const expTag = d => { const n = daysLeft(d); if (n == null) return ""; return n < 0 ? `<span class="tag bad">expired ${dd(d)}</span>` : n <= 30 ? `<span class="tag wait">expires ${dd(d)} (${n} d)</span>` : `<span class="tag">expires ${dd(d)}</span>`; };
+const stTag = s => `<span class="tag ${s === "verified" || s === "approved" || s === "closed" || s === "fixed" ? "ok" : s === "rejected" || s === "suspended" || s === "open" ? "bad" : "wait"}">${esc(s)}</span>`;
+const yes = (b, t) => `<li>${b ? "✅" : "❌"} ${t}</li>`;
+let me = null, tab = "alerts", people = {}, trucks = [], companies = [];
+
+async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
+async function signed(bucket, path) { if (!path) return null; const { data } = await db.storage.from(bucket).createSignedUrl(path, 900); return data?.signedUrl; }
+async function openFile(bucket, path) { const w = window.open("", "_blank"); const u = await signed(bucket, path); if (u && w) w.location = u; else { w?.close(); say("Could not open that file.", "bad"); } }
+window.vOpen = openFile;
+
+// ---------- sign in ----------
+async function start() {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return signInView();
+  const p = await q(db.from("profiles").select("id,full_name,role").eq("id", session.user.id).maybeSingle());
+  if (!p || p.role !== "office") {
+    app.innerHTML = `<section id="signin"><h1>Not an office account</h1><p>This sign-in (${esc(session.user.email)}) does not have office access.</p><button class="alt" id="out">Sign out</button></section>`;
+    $("out").onclick = async () => { await db.auth.signOut(); start(); };
+    return;
+  }
+  me = p;
+  $("who").innerHTML = `${esc(p.full_name || session.user.email)} · <a href="#" id="out" style="color:#fff">Sign out</a>`;
+  $("out").onclick = async e => { e.preventDefault(); await db.auth.signOut(); location.reload(); };
+  await loadBasics();
+  drawNav(); show(location.hash.slice(1) || "alerts");
+}
+function signInView() {
+  $("nav").hidden = true; $("who").textContent = "";
+  app.innerHTML = `<section id="signin"><h1>Office sign in</h1>
+  <form id="f"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+  <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+  <button>Sign in</button></form><p class="note">Use the same email and password as the V&amp;CL Driver app.</p></section>`;
+  $("f").onsubmit = async e => {
+    e.preventDefault(); say("Signing in…");
+    const { error } = await db.auth.signInWithPassword({ email: $("em").value.trim(), password: $("pw").value });
+    if (error) return say(error.message.includes("Invalid") ? "Wrong email or password." : error.message, "bad");
+    say(""); start();
+  };
+}
+async function loadBasics() {
+  const [pr, tr, co] = await Promise.all([
+    q(db.from("profiles").select("id,full_name,role,company_id,active").order("full_name")),
+    q(db.from("trucks").select("id,number,plate,company_id,out_of_service,active").order("number")),
+    q(db.from("companies").select("*").order("legal_name")),
+  ]);
+  people = Object.fromEntries(pr.map(p => [p.id, p])); trucks = tr; companies = co;
+}
+const pname = id => esc(people[id]?.full_name || (id ? "unknown" : "—"));
+const tname = id => esc(trucks.find(t => t.id === id)?.number || "—");
+const cname = id => esc(companies.find(c => c.id === id)?.legal_name || "—");
+
+// ---------- nav ----------
+const TABS = [["alerts", "Alerts"], ["companies", "Companies"], ["loads", "Loads"], ["hours", "Hours"], ["tickets", "Repairs"], ["trucks", "Trucks"]];
+async function drawNav(counts = {}) {
+  const n = $("nav"); n.hidden = false;
+  n.innerHTML = TABS.map(([k, t]) => `<button data-k="${k}" ${k === tab ? 'aria-current="page"' : ""}>${t}${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</button>`).join("");
+  n.querySelectorAll("button").forEach(b => b.onclick = () => show(b.dataset.k));
+}
+async function badges() {
+  const [a, t, l] = await Promise.all([
+    db.from("office_alerts").select("id", { count: "exact", head: true }).is("read_at", null),
+    db.from("tickets").select("id", { count: "exact", head: true }).neq("status", "closed"),
+    db.from("loads").select("vrid", { count: "exact", head: true }).is("driver_id", null).gte("start_time", new Date(Date.now() - 2 * 36e5).toISOString()),
+  ]);
+  drawNav({ alerts: a.count, tickets: t.count, loads: l.count });
+}
+async function show(k, arg) {
+  tab = TABS.some(t => t[0] === k) ? k : "alerts"; history.replaceState(null, "", "#" + tab); say("");
+  badges();
+  app.innerHTML = `<p class="note">Loading…</p>`;
+  try { await VIEWS[tab](arg); } catch (e) { console.error(e); app.innerHTML = ""; say("Something went wrong: " + (e.message || e), "bad"); }
+}
+
+// ---------- alerts ----------
+async function alertsView() {
+  const soon = await q(db.from("loads").select("vrid,route,start_time").is("driver_id", null).gte("start_time", new Date(Date.now() - 2 * 36e5).toISOString()).lte("start_time", new Date(Date.now() + 24 * 36e5).toISOString()).order("start_time"));
+  const [alerts, exp, open, unsigned] = await Promise.all([
+    q(db.from("office_alerts").select("*").is("read_at", null).order("expires_on")),
+    q(db.from("document_expirations").select("*").lte("days_left", 30).order("days_left")),
+    q(db.from("tickets").select("id,number,title,severity,status,truck_id").neq("status", "closed").eq("severity", "critical")),
+    q(db.from("duty_days").select("id,day,driver_id,flags,signed_at").or("signed_at.is.null,flags.neq.{}").gte("day", new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)).order("day", { ascending: false })),
+  ]);
+  const pend = companies.filter(c => c.status === "pending");
+  app.innerHTML = `<h1>Alerts</h1>
+  <h2>Loads without a driver (next 24 hours)</h2>
+  ${soon.length ? soon.map(l => { const h = (new Date(l.start_time) - Date.now()) / 36e5; return `<div class="card click" data-goload="1"><b>${esc(l.vrid)}</b> · ${esc(l.route || "")} · pickup ${dt(l.start_time)} <span class="tag ${h < 3 ? "bad" : "wait"}">${h < 0 ? "pickup time passed" : h < 1 ? "less than 1 hour" : Math.round(h) + " h left"}</span></div>`; }).join("") : `<p class="note">Every load in the next 24 hours has a driver.</p>`}
+  <h2>Document expiration notices</h2>
+  ${alerts.length ? alerts.map(a => `<div class="card row"><div class="grow"><b>${esc(a.title)}</b><br><span class="note">${esc(a.level.replace("_", " "))} notice · ${cname(a.company_id)}</span></div><button class="ghost" data-read="${a.id}">Mark done</button></div>`).join("") : `<p class="note">No new notices.</p>`}
+  <h2>Expiring within 30 days or expired</h2>
+  ${exp.length ? `<div class="scroll"><table><tr><th>Document</th><th>Company</th><th>Driver</th><th>Expires</th></tr>${exp.map(e => `<tr><td>${esc(e.kind)}</td><td>${esc(e.company_name)}</td><td>${esc(e.driver_name || "")}</td><td>${expTag(e.expires_on)}</td></tr>`).join("")}</table></div>` : `<p class="note">Nothing expiring soon.</p>`}
+  <h2>Companies waiting for review</h2>
+  ${pend.length ? pend.map(c => `<div class="card click" data-co="${c.id}"><b>${esc(c.legal_name)}</b> ${stTag(c.status)}</div>`).join("") : `<p class="note">None.</p>`}
+  <h2>Critical repairs open</h2>
+  ${open.length ? open.map(t => `<div class="card">#${t.number} · Truck ${tname(t.truck_id)} · <b>${esc(t.title)}</b> ${stTag(t.status)}</div>`).join("") : `<p class="note">None.</p>`}
+  <h2>Hours to check (last 7 days)</h2>
+  ${unsigned.length ? unsigned.map(d => `<div class="card">${dd(d.day)} · ${pname(d.driver_id)} ${d.signed_at ? "" : `<span class="tag wait">not signed</span>`} ${(d.flags || []).map(f => `<span class="tag bad">${esc(f)}</span>`).join("")}</div>`).join("") : `<p class="note">All signed, no flags.</p>`}`;
+  app.querySelectorAll("[data-read]").forEach(b => b.onclick = async () => { await q(db.from("office_alerts").update({ read_at: new Date().toISOString() }).eq("id", b.dataset.read)); show("alerts"); });
+  app.querySelectorAll("[data-co]").forEach(c => c.onclick = () => { tab = "companies"; drawNav(); companyView(c.dataset.co); });
+  app.querySelectorAll("[data-goload]").forEach(c => c.onclick = () => show("loads"));
+}
+
+// ---------- companies ----------
+async function companiesView(id) {
+  if (id) return companyView(id);
+  await loadBasics();
+  app.innerHTML = `<div class="row"><h1 class="grow">Companies</h1></div>
+  ${companies.map(c => `<div class="card click" data-co="${c.id}"><div class="row"><b class="grow">${esc(c.legal_name)}</b>${stTag(c.status)}</div><span class="note">DOT ${esc(c.usdot_number || "—")} · MC ${esc(c.mc_number || "—")}</span></div>`).join("")}
+  <section><h2>Add a company</h2><p class="note">Add the name, then create a sign-up link and send it from your own email or phone. The company fills in the rest.</p>
+  <form id="add"><label for="nm">Company legal name</label><input id="nm" required><button>Add company</button></form></section>`;
+  app.querySelectorAll("[data-co]").forEach(c => c.onclick = () => companyView(c.dataset.co));
+  $("add").onsubmit = async e => {
+    e.preventDefault();
+    const row = await q(db.from("companies").insert({ legal_name: $("nm").value.trim(), status: "pending" }).select().single());
+    await loadBasics(); companyView(row.id);
+  };
+}
+async function companyView(id) {
+  const [c, ins, docs, drv, links] = await Promise.all([
+    q(db.from("companies").select("*").eq("id", id).single()),
+    q(db.from("company_insurance").select("*").eq("company_id", id).order("created_at", { ascending: false })),
+    q(db.from("company_documents").select("*").eq("company_id", id).order("created_at", { ascending: false })),
+    q(db.from("company_drivers").select("*, company_driver_documents(*)").eq("company_id", id).order("full_name")),
+    q(db.from("onboarding_links").select("id,purpose,sent_to,expires_at,revoked,last_used_at,created_at").eq("company_id", id).order("created_at", { ascending: false })),
+  ]);
+  const yr = new Date().getFullYear(), today = new Date().toISOString().slice(0, 10);
+  const okIns = ins.find(i => i.status === "verified" && i.received_from_agent && i.expires_on >= today);
+  const okW9 = docs.some(d => d.kind === "w9" && d.status === "verified");
+  const okUcr = docs.some(d => d.kind === "ucr" && d.status === "verified" && d.ucr_year === yr);
+  const mc180 = c.mc_active_since && daysLeft(c.mc_active_since) <= -180;
+  const docOk = (d, k) => (d.company_driver_documents || []).some(x => x.kind === k && x.status === "verified" && x.expires_on >= today);
+  const drvOk = drv.length > 0 && drv.filter(d => d.status !== "rejected").every(d => docOk(d, "license") && docOk(d, "medical"));
+  const ready = c.usdot_number && c.mc_number && okIns && okW9 && okUcr && mc180 && drvOk;
+  const actionBtns = (table, row) => row.status === "pending" ? `<button data-v="${table}:${row.id}:verified">Verify</button><button class="no" data-v="${table}:${row.id}:rejected">Reject</button>` : `<button class="ghost" data-v="${table}:${row.id}:pending">Undo</button>`;
+  app.innerHTML = `<button class="ghost" id="back">← All companies</button>
+  <div class="row"><h1 class="grow">${esc(c.legal_name)}</h1>${stTag(c.status)}</div>
+  <div class="cols">
+  <section><h2 style="margin-top:0">Details</h2>
+   <form id="info"><div class="grid">
+    ${[["legal_name", "Legal name"], ["dba", "DBA"], ["usdot_number", "USDOT number"], ["mc_number", "MC number"], ["mc_active_since", "MC active since", "date"], ["owner_name", "Owner"], ["phone", "Phone"], ["email", "Email"]].map(([k, l, t]) => `<div><label for="i_${k}">${l}</label><input id="i_${k}" name="${k}" type="${t || "text"}" value="${esc(c[k] || "")}"></div>`).join("")}
+   </div><label for="i_address">Address</label><input id="i_address" name="address" value="${esc(c.address || "")}">
+   <label for="i_notes">Office notes</label><textarea id="i_notes" name="notes">${esc(c.notes || "")}</textarea>
+   <button class="alt">Save details</button></form>
+   <p class="note">Check DOT and MC status on <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx" target="_blank" rel="noopener">FMCSA SAFER</a> until the automatic daily check is turned on.</p>
+  </section>
+  <section><h2 style="margin-top:0">Approval checklist</h2><ul class="need">
+   ${yes(c.usdot_number, "USDOT number")}${yes(c.mc_number, "MC number")}${yes(mc180, "MC active 180+ days")}
+   ${yes(okIns, "Insurance certificate from the agent, verified, not expired")}${yes(okW9, "W-9 verified")}${yes(okUcr, `UCR paid for ${yr}, verified`)}
+   ${yes(drvOk, "Every driver has a verified license and medical certificate")}</ul>
+   ${c.status === "approved" ? `<p class="ok"><b>Approved ${dd(c.approved_at?.slice(0, 10))}</b></p><button class="no" id="susp">Suspend company</button>`
+     : `<button id="appr" ${ready ? "" : "disabled"}>Approve company</button>${ready ? "" : `<p class="note">Approve unlocks when every line is checked.</p>`}${c.status === "suspended" ? "" : `<button class="no" id="susp">Suspend</button>`}`}
+  </section></div>
+
+  <h2>Sign-up links</h2>
+  <section><p class="note">Create a link, copy it, and send it yourself by email or text. The company link is for the owner. The agent link is only for the insurance agent, who sends the certificate. Links expire after 14 days.</p>
+   <div class="grid"><div><label for="sent">Sending to (for your records)</label><input id="sent" placeholder="name, email or phone"></div></div>
+   <button id="mkC">New company link</button><button class="alt" id="mkA">New insurance agent link</button>
+   <div id="newlink"></div>
+   ${links.length ? `<div class="scroll"><table><tr><th>For</th><th>Sent to</th><th>Created</th><th>Expires</th><th>Last opened</th><th></th></tr>${links.map(l => `<tr><td>${l.purpose === "agent" ? "Insurance agent" : "Company"}</td><td>${esc(l.sent_to || "")}</td><td>${dt(l.created_at)}</td><td>${l.revoked ? `<span class="tag bad">turned off</span>` : new Date(l.expires_at) < new Date() ? `<span class="tag">expired</span>` : dt(l.expires_at)}</td><td>${dt(l.last_used_at)}</td><td>${l.revoked ? "" : `<button class="ghost" data-rev="${l.id}">Turn off</button>`}</td></tr>`).join("")}</table></div>` : ""}
+  </section>
+
+  <h2>Insurance certificates</h2>
+  ${ins.length ? ins.map(i => `<section><div class="row"><b class="grow">${esc(i.insurer || "Certificate")} ${esc(i.policy_number || "")}</b>${stTag(i.status)}${expTag(i.expires_on)}</div>
+   <p class="note">From ${esc(i.agent_name || "")} ${esc(i.agent_agency || "")} ${esc(i.agent_email || "")} · ${i.received_from_agent ? "sent by agent" : "<b class='bad'>NOT from agent</b>"} · received ${dt(i.received_at || i.created_at)}</p>
+   <p class="note">Cargo $${(i.cargo_limit || 0).toLocaleString()} (need $100,000) · Auto $${(i.auto_liability_limit || 0).toLocaleString()} (need $1,000,000) · General $${(i.general_liability_occurrence || 0).toLocaleString()} / $${(i.general_liability_aggregate || 0).toLocaleString()} (need $1M / $2M) · Trailer interchange $${(i.trailer_interchange_limit || 0).toLocaleString()} · Workers comp ${i.workers_comp ? "yes" : "no"}</p>
+   <button class="ghost" onclick="vOpen('onboarding-docs','${esc(i.file_path)}')">Open certificate</button>${actionBtns("company_insurance", i)}</section>`).join("") : `<p class="note">No certificate yet. Send the agent link.</p>`}
+
+  <h2>W-9 and UCR</h2>
+  ${docs.length ? docs.map(d => `<section class="row"><b class="grow">${d.kind === "w9" ? "W-9" : `UCR ${d.ucr_year}`}</b>${stTag(d.status)}<span class="note">${dt(d.created_at)}</span>
+   <button class="ghost" onclick="vOpen('onboarding-docs','${esc(d.file_path)}')">Open</button>${actionBtns("company_documents", d)}</section>`).join("") : `<p class="note">Nothing uploaded yet.</p>`}
+
+  <h2>Drivers (${drv.length})</h2>
+  ${drv.map(d => `<section><div class="row"><b class="grow">${esc(d.full_name)}</b>${stTag(d.status)}<span class="note">${esc(d.email || "")} ${esc(d.phone || "")}</span>${d.profile_id ? `<span class="tag ok">has app account</span>` : `<span class="tag">no app account yet</span>`}</div>
+   ${(d.company_driver_documents || []).map(x => `<div class="row" style="margin-top:8px"><span class="grow">${x.kind === "license" ? "Driver license" : "Medical certificate"} ${esc(x.number || "")} ${esc(x.state || "")} ${esc(x.license_class || "")}</span>${stTag(x.status)}${expTag(x.expires_on)}
+     <button class="ghost" onclick="vOpen('onboarding-docs','${esc(x.front_path)}')">Front</button>${x.back_path ? `<button class="ghost" onclick="vOpen('onboarding-docs','${esc(x.back_path)}')">Back</button>` : ""}${actionBtns("company_driver_documents", x)}</div>`).join("") || `<p class="note">No documents yet.</p>`}
+   <div>${d.status === "approved" ? `<button class="ghost" data-dr="${d.id}:pending">Undo approval</button>` : `<button data-dr="${d.id}:approved" ${docOk(d, "license") && docOk(d, "medical") ? "" : "disabled"}>Approve driver</button><button class="no" data-dr="${d.id}:rejected">Reject</button>`}</div>
+  </section>`).join("") || `<p class="note">The company adds drivers through its sign-up link.</p>`}`;
+
+  $("back").onclick = () => companiesView();
+  $("info").onsubmit = async e => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    for (const k in f) f[k] = f[k].trim() || null;
+    await q(db.from("companies").update(f).eq("id", id)); await loadBasics(); say("Saved.", "ok"); companyView(id);
+  };
+  app.querySelectorAll("[data-v]").forEach(b => b.onclick = async () => {
+    const [t, rid, st] = b.dataset.v.split(":");
+    await q(db.from(t).update({ status: st, verified_by: st === "pending" ? null : me.id, verified_at: st === "pending" ? null : new Date().toISOString() }).eq("id", rid));
+    companyView(id);
+  });
+  app.querySelectorAll("[data-dr]").forEach(b => b.onclick = async () => { const [rid, st] = b.dataset.dr.split(":"); await q(db.from("company_drivers").update({ status: st }).eq("id", rid)); companyView(id); });
+  app.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { await q(db.from("onboarding_links").update({ revoked: true }).eq("id", b.dataset.rev)); companyView(id); });
+  const mk = purpose => async () => {
+    const token = await q(db.rpc("create_onboarding_link", { p_company: id, p_purpose: purpose, p_sent_to: $("sent").value.trim() || null, p_days: 14 }));
+    const url = SIGNUP + "#" + token;
+    $("newlink").innerHTML = `<label for="lnk">${purpose === "agent" ? "Insurance agent" : "Company"} link (shown only once, copy it now)</label><div class="copy"><input id="lnk" readonly value="${esc(url)}"><button id="cp">Copy</button></div>`;
+    $("cp").onclick = async () => { $("lnk").select(); try { await navigator.clipboard.writeText(url); say("Link copied. Paste it into your email or text.", "ok"); } catch { say("Select the link and copy it.", ""); } };
+  };
+  $("mkC").onclick = mk("company"); $("mkA").onclick = mk("agent");
+  const ap = $("appr"); if (ap) ap.onclick = async () => { await q(db.from("companies").update({ status: "approved", approved_at: new Date().toISOString(), approved_by: me.id }).eq("id", id)); await loadBasics(); companyView(id); };
+  const su = $("susp"); if (su) su.onclick = async () => { if (!confirm("Suspend this company? Its drivers will be blocked in the app.")) return; await q(db.from("companies").update({ status: "suspended" }).eq("id", id)); await loadBasics(); companyView(id); };
+}
+
+// ---------- loads ----------
+async function loadsView() {
+  const from = new Date(Date.now() - 3 * 864e5).toISOString();
+  const loads = (await q(db.from("loads").select("*").gte("start_time", from).order("start_time"))).sort((a, b) => (!!a.driver_id - !!b.driver_id) || (a.start_time < b.start_time ? -1 : 1));
+  const cps = loads.length ? await q(db.from("checkpoints").select("*").in("load_vrid", loads.map(l => l.vrid))) : [];
+  const unassigned = loads.filter(l => !l.driver_id).length;
+  const drivers = Object.values(people).filter(p => p.role === "driver" || p.role === "office");
+  app.innerHTML = `<h1>Loads</h1><p class="note">Last 3 days and upcoming. Loads come in without a driver. Pick the driver and truck for each one; you can change them at any time, and the change applies to that load only.</p>
+  ${unassigned ? `<p class="bad"><b>${unassigned} load${unassigned > 1 ? "s need" : " needs"} a driver.</b></p>` : ""}
+  ${loads.map(l => {
+    const b = cps.find(c => c.load_vrid === l.vrid && c.stage === "before"), a = cps.find(c => c.load_vrid === l.vrid && c.stage === "after");
+    return `<section ${l.driver_id ? "" : 'style="outline:3px solid var(--bad)"'}><div class="row"><b class="grow">${esc(l.vrid)} · ${esc(l.route || "")}</b>${l.driver_id ? "" : `<span class="tag bad">needs a driver</span>`}<span class="note">${dt(l.start_time)}</span></div>
+
+    <div class="grid"><div><label>Driver</label><select data-ld="${esc(l.vrid)}" data-f="driver_id"><option value="">—</option>${drivers.map(p => `<option value="${p.id}" ${p.id === l.driver_id ? "selected" : ""}>${esc(p.full_name)}</option>`).join("")}</select></div>
+    <div><label>Truck</label><select data-ld="${esc(l.vrid)}" data-f="truck_id"><option value="">—</option>${trucks.map(t => `<option value="${t.id}" ${t.id === l.truck_id ? "selected" : ""} ${t.out_of_service ? "disabled" : ""}>${esc(t.number)}${t.out_of_service ? " (out of service)" : ""}</option>`).join("")}</select></div></div>
+    <p>${b ? `<span class="tag ok">before photos ${dt(b.taken_at)}</span>` : `<span class="tag wait">no before photos</span>`}
+       ${a ? `<span class="tag ok">after photos ${dt(a.taken_at)}</span>` : b?.left_warehouse_at || a?.left_warehouse_at ? `<span class="tag bad">left warehouse, no after photos</span>` : `<span class="tag">no after photos</span>`}</p>
+    ${b || a ? `<button class="ghost" data-ph="${esc(l.vrid)}">Show photos</button><div class="thumbs" id="ph-${esc(l.vrid)}"></div>` : ""}</section>`;
+  }).join("") || `<p class="note">No loads in this window.</p>`}`;
+  app.querySelectorAll("select[data-ld]").forEach(s => s.onchange = async () => { await q(db.from("loads").update({ [s.dataset.f]: s.value || null }).eq("vrid", s.dataset.ld)); say("Saved. The driver's app updates within a few seconds.", "ok"); if (s.dataset.f === "driver_id") loadsView(); });
+
+  app.querySelectorAll("[data-ph]").forEach(b => b.onclick = async () => {
+    const box = $("ph-" + b.dataset.ph); box.innerHTML = "Loading…";
+    const mine = cps.filter(c => c.load_vrid === b.dataset.ph);
+    const items = [];
+    for (const c of mine) for (const [side, p] of [["left", c.left_photo], ["right", c.right_photo]]) if (p) items.push([`${c.stage} ${side}`, await signed("truck-media", p)]);
+    box.innerHTML = items.map(([t, u]) => `<figure style="margin:0"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(t)} side photo"></a><figcaption class="note">${esc(t)}</figcaption></figure>`).join("");
+  });
+}
+
+// ---------- hours ----------
+async function hoursView() {
+  const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  const days = await q(db.from("duty_days").select("*").gte("day", from).order("day", { ascending: false }));
+  const shares = await q(db.from("roadside_shares").select("*").order("created_at", { ascending: false }).limit(50));
+  app.innerHTML = `<h1>Hours (FMCSA short-haul)</h1><p class="note">Last 14 days. Keep records for 6 months. Use Print to save a PDF.</p><button class="ghost" onclick="print()">Print</button>
+  <div class="scroll"><table><tr><th>Day</th><th>Driver</th><th>Truck</th><th>On duty</th><th>Released</th><th>Total on duty</th><th>Driving</th><th>Farthest</th><th>Signed</th><th>Flags</th></tr>
+  ${days.map(d => `<tr><td>${dd(d.day)}</td><td>${pname(d.driver_id)}</td><td>${tname(d.truck_id)}</td><td>${dt(d.on_duty_at)}</td><td>${dt(d.off_duty_at)}</td><td>${hm(d.on_duty_minutes)}</td><td>${hm(d.driving_minutes)}</td><td>${d.max_miles_from_base != null ? Math.round(d.max_miles_from_base) + " mi" : "—"}</td><td>${d.signed_at ? esc(d.signed_name) + "<br><span class='note'>" + dt(d.signed_at) + "</span>" : `<span class="tag wait">not signed</span>`}</td><td>${(d.flags || []).map(f => `<span class="tag bad">${esc(f)}</span>`).join("")}</td></tr>`).join("")}</table></div>
+  ${days.length ? "" : `<p class="note">No time records yet.</p>`}
+  <h2>Shown or sent at roadside stops</h2>
+  ${shares.length ? `<div class="scroll"><table><tr><th>When</th><th>Driver</th><th>Days</th><th>How</th><th>To</th></tr>${shares.map(r => `<tr><td>${dt(r.created_at)}</td><td>${pname(r.driver_id)}</td><td>${dd(r.from_day)} to ${dd(r.to_day)}</td><td>${{ shown: "shown on screen", email: "email", share: "shared" }[r.method] || esc(r.method)}</td><td>${esc(r.sent_to || "")}</td></tr>`).join("")}</table></div>` : `<p class="note">None yet.</p>`}`;
+}
+
+// ---------- tickets ----------
+async function ticketsView(id) {
+  if (id) return ticketView(id);
+  const rows = await q(db.from("tickets").select("*").order("status").order("created_at", { ascending: false }).limit(200));
+  const order = { open: 0, in_repair: 1, fixed: 2, closed: 3 };
+  rows.sort((a, b) => order[a.status] - order[b.status]);
+  app.innerHTML = `<h1>Repairs</h1><p class="note">Opened from driver inspections. A critical problem takes the truck out of service until the ticket is closed.</p>
+  ${rows.map(t => `<div class="card click" data-tk="${t.id}"><div class="row"><b class="grow">#${t.number} · Truck ${tname(t.truck_id)} · ${esc(t.title)}</b>${stTag(t.status)}<span class="tag ${t.severity === "critical" ? "bad" : ""}">${esc(t.severity)}</span></div><span class="note">${dt(t.created_at)} by ${pname(t.opened_by)}${t.details ? " · " + esc(t.details) : ""}</span></div>`).join("") || `<p class="note">No repair tickets.</p>`}`;
+  app.querySelectorAll("[data-tk]").forEach(c => c.onclick = () => ticketView(c.dataset.tk));
+}
+async function ticketView(id) {
+  const [t, ups] = await Promise.all([q(db.from("tickets").select("*").eq("id", id).single()), q(db.from("ticket_updates").select("*").eq("ticket_id", id).order("created_at"))]);
+  app.innerHTML = `<button class="ghost" id="back">← All repairs</button>
+  <div class="row"><h1 class="grow">#${t.number} · ${esc(t.title)}</h1>${stTag(t.status)}</div>
+  <p>Truck <b>${tname(t.truck_id)}</b> · ${esc(t.severity)} · opened ${dt(t.created_at)} by ${pname(t.opened_by)}</p>
+  ${t.details ? `<p>${esc(t.details)}</p>` : ""}
+  <div class="thumbs" id="media"></div>
+  <h2>History</h2>${ups.map(u => `<div class="card">${dt(u.created_at)} · ${pname(u.author_id)} ${u.status ? stTag(u.status) : ""}<br>${esc(u.note || "")}</div>`).join("") || `<p class="note">No updates yet.</p>`}
+  <section><form id="up"><label for="st">Status</label><select id="st">${["open", "in_repair", "fixed", "closed"].map(s => `<option ${s === t.status ? "selected" : ""} value="${s}">${s.replace("_", " ")}</option>`).join("")}</select>
+  <label for="assn">Repair shop or person</label><input id="assn" value="${esc(t.assigned_to || "")}">
+  <label for="nt">Note</label><textarea id="nt" placeholder="What was done"></textarea><button>Save update</button></form></section>`;
+  $("back").onclick = () => ticketsView();
+  const items = [];
+  for (const m of t.media || []) if (m.path) items.push([m.type, m.side || m.type, await signed("truck-media", m.path)]);
+  $("media").innerHTML = items.map(([ty, s, u]) => ty === "video" ? `<a href="${esc(u)}" target="_blank" rel="noopener">▶ Inspection video</a>` : `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(s)} inspection photo"></a>`).join("");
+  $("up").onsubmit = async e => {
+    e.preventDefault(); const st = $("st").value;
+    await q(db.from("ticket_updates").insert({ ticket_id: id, author_id: me.id, note: $("nt").value.trim() || null, status: st }));
+    await q(db.from("tickets").update({ status: st, assigned_to: $("assn").value.trim() || null, closed_at: st === "closed" ? new Date().toISOString() : null, closed_by: st === "closed" ? me.id : null, updated_at: new Date().toISOString() }).eq("id", id));
+    await loadBasics(); say("Saved.", "ok"); ticketView(id);
+  };
+}
+
+// ---------- trucks ----------
+async function trucksView() {
+  await loadBasics();
+  app.innerHTML = `<h1>Trucks</h1>
+  <div class="scroll"><table><tr><th>Truck</th><th>Plate</th><th>Company</th><th>Status</th></tr>${trucks.map(t => `<tr><td><b>${esc(t.number)}</b></td><td>${esc(t.plate || "")}</td><td>${cname(t.company_id)}</td><td>${t.out_of_service ? `<span class="tag bad">out of service</span>` : `<span class="tag ok">in service</span>`}</td></tr>`).join("")}</table></div>
+  <section><h2 style="margin-top:0">Add a truck</h2><form id="add"><div class="grid"><div><label for="tn">Truck number</label><input id="tn" required></div><div><label for="tp">Plate</label><input id="tp"></div>
+  <div><label for="tc">Company</label><select id="tc">${companies.map(c => `<option value="${c.id}">${esc(c.legal_name)}</option>`).join("")}</select></div></div><button>Add truck</button></form></section>`;
+  $("add").onsubmit = async e => { e.preventDefault(); await q(db.from("trucks").insert({ number: $("tn").value.trim(), plate: $("tp").value.trim() || null, company_id: $("tc").value })); trucksView(); };
+}
+
+const VIEWS = { alerts: alertsView, companies: companiesView, loads: loadsView, hours: hoursView, tickets: ticketsView, trucks: trucksView };
+db.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") signInView(); });
+start().catch(e => say("Could not load: " + e.message, "bad"));
+}
+</script>
+</body></html>
