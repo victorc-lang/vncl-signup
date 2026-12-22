@@ -125,7 +125,7 @@ function companyView(s) {
 function agentView(s) {
   const c = s.company || {};
   $("title").textContent = "Certificate of insurance for " + (c.legal_name || "a carrier");
-  $("intro").textContent = "This link is for the carrier's insurance agent. Please upload the current certificate of insurance naming V & C Logistics LLC as certificate holder, and fill in the limits.";
+  $("intro").textContent = "This link is for the carrier's insurance agent. Please upload the current certificate of insurance naming V & C Logistics LLC as certificate holder, and fill in the limits." + (s.certificate_email ? " If you can't upload here, email the certificate from your agency email to " + s.certificate_email + "." : "");
   const last = (s.insurance || [])[0];
   $("app").innerHTML = `
   ${last ? `<p class="note">Last certificate received expires ${esc(last.expires_on)}.</p>` : ""}
