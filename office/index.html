@@ -203,7 +203,7 @@ async function companyView(id) {
   const ready = ITEMS.every(([k, , ok]) => ok || wv(k));
   const checkRow = ([k, label, ok]) => { const w = wv(k);
     if (ok) return `<li>✅ ${label}</li>`;
-    if (w) return `<li>${w.kind === "not_applicable" ? "➖" : "⏭️"} ${label} <span class="tag ${w.kind === "skipped" ? "wait" : ""}">${w.kind === "not_applicable" ? "doesn't apply" : "skipped for now"}</span><br><span class="note">${esc(w.reason)} · ${pname(w.set_by)} ${dt(w.set_at)}</span> <button class="ghost" data-unw="${w.id}">Undo</button></li>`;
+    if (w) return `<li>${w.kind === "not_applicable" ? "➖" : "⏭️"} ${label} <span class="tag ${w.kind === "skipped" ? "wait" : ""}">${w.kind === "not_applicable" ? "doesn't apply" : "skipped for now"}</span><br><span class="note">${w.kind === "skipped" ? "" : esc(w.reason) + " · "}${pname(w.set_by)} ${dt(w.set_at)}</span> <button class="ghost" data-unw="${w.id}">Undo</button></li>`;
     return `<li>❌ ${label}<br><button class="ghost" data-w="${k}:not_applicable">Doesn't apply</button><button class="ghost" data-w="${k}:skipped">Skip for now</button></li>`; };
   const actionBtns = (table, row) => row.status === "pending" ? `<button data-v="${table}:${row.id}:verified">Verify</button><button class="no" data-v="${table}:${row.id}:rejected">Reject</button>` : `<button class="ghost" data-v="${table}:${row.id}:pending">Undo</button>`;
   app.innerHTML = `<button class="ghost" id="back">← All companies</button>
@@ -217,7 +217,7 @@ async function companyView(id) {
    <button class="alt">Save details</button></form>
    <p class="note">Check DOT and MC status on <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx" target="_blank" rel="noopener">FMCSA SAFER</a> until the automatic daily check is turned on.</p>
   </section>
-  <section><h2 style="margin-top:0">Approval checklist</h2><p class="note">Mark an item "Doesn't apply" if the company never needs it (the sign-up page stops asking for it), or "Skip for now" to approve without it and get it later.</p><ul class="need">
+  <section><h2 style="margin-top:0">Approval checklist</h2><p class="note">Mark an item "Doesn't apply" if the company never needs it (the sign-up page stops asking for it), or "Skip for now" to approve without it and get it later. Both can be undone.</p><ul class="need">
    ${ITEMS.map(checkRow).join("")}</ul>
    ${c.status === "approved" ? `<p class="ok"><b>Approved ${dd(c.approved_at?.slice(0, 10))}</b></p><button class="no" id="susp">Suspend company</button>`
      : `<button id="appr" ${ready ? "" : "disabled"}>Approve company</button>${ready ? "" : `<p class="note">Approve unlocks when every line is checked, doesn't apply, or is skipped.</p>`}${c.status === "suspended" ? "" : `<button class="no" id="susp">Suspend</button>`}`}
@@ -261,7 +261,7 @@ async function companyView(id) {
   });
   app.querySelectorAll("[data-w]").forEach(b => b.onclick = async () => {
     const [item, kind] = b.dataset.w.split(":");
-    const reason = (prompt(kind === "not_applicable" ? "Why doesn't this apply? (for example: intrastate only, no MC)" : "Why skip it for now?") || "").trim();
+    const reason = kind === "skipped" ? "Skipped for now" : (prompt("Why doesn't this apply? (for example: intrastate only, no MC)") || "").trim();
     if (reason.length < 3) return say("Add a short reason first.", "bad");
     await q(db.from("company_waivers").insert({ company_id: id, item, kind, reason, set_by: me.id })); companyView(id);
   });
