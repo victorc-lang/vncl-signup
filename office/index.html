@@ -105,7 +105,7 @@ function signInView() {
 }
 async function loadBasics() {
   const [pr, tr, co] = await Promise.all([
-    q(db.from("profiles").select("id,full_name,role,company_id,active").order("full_name")),
+    q(db.from("profiles").select("id,full_name,role,company_id,active,timesheet_only").order("full_name")),
     q(db.from("trucks").select("id,number,plate,company_id,out_of_service,active").order("number")),
     q(db.from("companies").select("*").order("legal_name")),
   ]);
@@ -245,6 +245,15 @@ async function companyView(id) {
   ${drv.map(d => `<section><div class="row"><b class="grow">${esc(d.full_name)}</b>${stTag(d.status)}<span class="note">${esc(d.email || "")} ${esc(d.phone || "")}</span>${d.profile_id ? `<span class="tag ok">has app account</span>` : `<span class="tag">no app account yet</span>`}</div>
    ${(d.company_driver_documents || []).map(x => `<div class="row" style="margin-top:8px"><span class="grow">${x.kind === "license" ? "Driver license" : "Medical certificate"} ${esc(x.number || "")} ${esc(x.state || "")} ${esc(x.license_class || "")}</span>${stTag(x.status)}${expTag(x.expires_on)}
      <button class="ghost" onclick="vOpen('onboarding-docs','${esc(x.front_path)}')">Front</button>${x.back_path ? `<button class="ghost" onclick="vOpen('onboarding-docs','${esc(x.back_path)}')">Back</button>` : ""}${actionBtns("company_driver_documents", x)}</div>`).join("") || `<p class="note">No documents yet.</p>`}
+   <div class="card" style="background:#fff;margin-top:10px"><b>Login</b>
+    ${d.profile_id ? (() => { const pr = people[d.profile_id] || {}; return `<div class="row"><span class="grow">${esc(d.email)} · ${pr.timesheet_only ? "Hours only" : "Full driver app"} ${pr.active === false ? `<span class="tag bad">turned off</span>` : `<span class="tag ok">active</span>`}</span></div>
+      <button class="ghost" data-lg="reset_password:${d.id}">Reset password</button>
+      <button class="ghost" data-lg="set_mode:${d.id}:${pr.timesheet_only ? "full" : "timesheet"}">Switch to ${pr.timesheet_only ? "full driver app" : "hours only"}</button>
+      <button class="${pr.active === false ? "" : "no"}" data-lg="set_active:${d.id}:${pr.active === false ? "on" : "off"}">${pr.active === false ? "Turn login back on" : "Turn login off"}</button>`; })()
+    : `<div class="grid"><div><label>Driver email (their username)</label><input id="em-${d.id}" type="email" value="${esc(d.email || "")}"></div>
+      <div><label>What they use</label><select id="md-${d.id}"><option value="full">Full driver app (loads, photos, inspections, hours)</option><option value="timesheet">Hours only (time record and roadside)</option></select></div></div>
+      <button data-mk="${d.id}">Create login</button>`}
+    <div id="pw-${d.id}"></div></div>
    <div>${d.status === "approved" ? `<button class="ghost" data-dr="${d.id}:pending">Undo approval</button>` : `<button data-dr="${d.id}:approved" ${docOk(d, "license") && docOk(d, "medical") ? "" : "disabled"}>Approve driver</button><button class="no" data-dr="${d.id}:rejected">Reject</button>`}</div>
   </section>`).join("") || `<p class="note">The company adds drivers through its sign-up link.</p>`}`;
 
@@ -266,6 +275,31 @@ async function companyView(id) {
     await q(db.from("company_waivers").insert({ company_id: id, item, kind, reason, set_by: me.id })); companyView(id);
   });
   app.querySelectorAll("[data-unw]").forEach(b => b.onclick = async () => { await q(db.from("company_waivers").delete().eq("id", b.dataset.unw)); companyView(id); });
+  const callUsers = async (body) => {
+    const { data: { session } } = await db.auth.getSession();
+    const r = await fetch(URL_ + "/functions/v1/office-users", { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({ error: "No answer from the server." })); if (j.error) throw new Error(j.error); return j;
+  };
+  const showPw = (did, j) => { $("pw-" + did).innerHTML = `<p class="ok"><b>Give these to the driver (shown only now):</b></p><div class="copy"><input readonly id="pwv-${did}" value="${esc("Email: " + j.email + "   Password: " + j.password)}"><button id="pwc-${did}">Copy</button></div>
+    <p class="note">Android: open the V&amp;CL Driver app and sign in. iPhone: open <a href="${esc(new URL("../hours/", location.href).href)}" target="_blank" rel="noopener">${esc(new URL("../hours/", location.href).href)}</a> and sign in.</p>`;
+    $("pwc-" + did).onclick = () => { $("pwv-" + did).select(); navigator.clipboard?.writeText($("pwv-" + did).value); say("Copied.", "ok"); }; };
+  app.querySelectorAll("[data-mk]").forEach(b => b.onclick = async () => {
+    const did = b.dataset.mk; b.disabled = true;
+    try {
+      const em = $("em-" + did).value.trim().toLowerCase();
+      if (em !== (drv.find(x => x.id === did).email || "").toLowerCase()) await q(db.from("company_drivers").update({ email: em }).eq("id", did));
+      const j = await callUsers({ action: "create_login", company_driver_id: did, mode: $("md-" + did).value });
+      await loadBasics(); await companyView(id); showPw(did, j); say("Login created.", "ok");
+    } catch (e) { say(e.message, "bad"); b.disabled = false; }
+  });
+  app.querySelectorAll("[data-lg]").forEach(b => b.onclick = async () => {
+    const [action, did, v] = b.dataset.lg.split(":");
+    if (action === "set_active" && v === "off" && !confirm("Turn off this driver's login? They will be signed out and can't sign in until you turn it back on.")) return;
+    try {
+      const j = await callUsers({ action, company_driver_id: did, mode: v, active: v === "on" });
+      await loadBasics(); await companyView(id); if (j.password) showPw(did, j); say("Saved.", "ok");
+    } catch (e) { say(e.message, "bad"); }
+  });
   app.querySelectorAll("[data-dr]").forEach(b => b.onclick = async () => { const [rid, st] = b.dataset.dr.split(":"); await q(db.from("company_drivers").update({ status: st }).eq("id", rid)); companyView(id); });
   app.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { await q(db.from("onboarding_links").update({ revoked: true }).eq("id", b.dataset.rev)); companyView(id); });
   const mk = purpose => async () => {
