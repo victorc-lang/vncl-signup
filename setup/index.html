@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>V&amp;CL driver set-up</title>
+<style>
+:root{color-scheme:light;--ink:#111;--mute:#5c5c58;--plane:#ececE8;--line:#c4c4bf;--acc:#ffe600;--bad:#b3261e;--ok:#1f6f3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.5 system-ui,-apple-system,sans-serif}
+header{background:var(--ink);color:#fff;padding:14px 16px}header b{color:var(--acc);font-size:20px}
+main{max-width:520px;margin:0 auto;padding:16px 16px 60px}
+h1{font-size:26px;margin:6px 0 10px}
+section{background:var(--plane);border-radius:12px;padding:14px;margin:12px 0}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input{font:inherit;width:100%;min-height:50px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:#fff}
+button,a.btn{display:block;text-align:center;text-decoration:none;font:inherit;font-weight:700;width:100%;min-height:54px;line-height:54px;padding:0 16px;border:0;border-radius:11px;background:var(--acc);color:#111;margin-top:14px;cursor:pointer}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid #0a58ca;outline-offset:2px}
+.msg{font-weight:600;margin:10px 0;min-height:1.3em}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.note{color:var(--mute);font-size:15px}
+</style></head><body>
+<header><b>V&amp;CL</b> Driver set-up</header>
+<main><h1 id="t">Set up your login</h1><div class="msg" id="msg" role="status" aria-live="polite"></div><div id="app"><p class="note">Loading…</p></div></main>
+<script>
+{
+const FN = "https://mwzqmfirhdoqmxoabayr.supabase.co/functions/v1/driver-setup";
+const KEY = "sb_publishable_6K0VBdEW8-OqOc28G3ChbA_ZZaCXy_W";
+const token = (location.hash.match(/[0-9a-f]{48}/) || [])[0] || "";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const say = (t, cls) => { $("msg").textContent = t || ""; $("msg").className = "msg " + (cls || ""); };
+const hoursUrl = new URL("../hours/", location.href).href;
+async function call(body) {
+  const r = await fetch(FN, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, body: JSON.stringify({ token, ...body }) });
+  const j = await r.json().catch(() => ({ error: "No answer from the server. Try again." }));
+  if (j.error) throw new Error(j.error); return j;
+}
+const next = s => s.timesheet_only
+  ? `<p>Open the V&amp;CL Hours page on your phone and sign in with <b>${esc(s.email)}</b> and the password you just chose.</p><a class="btn" href="${esc(hoursUrl)}">Open V&amp;CL Hours</a><p class="note">On iPhone, tap Share, then Add to Home Screen, so it opens like an app.</p>`
+  : `<p>Open the <b>V&amp;CL Driver</b> app on your company phone and sign in with <b>${esc(s.email)}</b> and the password you just chose.</p>`;
+(async () => {
+  try {
+    const s = await call({ action: "info" });
+    $("t").textContent = "Hi " + (s.name || "driver");
+    $("app").innerHTML = `<section><p>Your username is <b>${esc(s.email)}</b>. Choose a password you will remember.</p>
+      <form id="f"><label for="p1">New password (8 characters or more)</label><input id="p1" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="p2">Type it again</label><input id="p2" type="password" autocomplete="new-password" minlength="8" required>
+      <button>Save my password</button></form></section>`;
+    $("f").onsubmit = async e => {
+      e.preventDefault(); const b = e.target.querySelector("button"); b.disabled = true;
+      try {
+        if ($("p1").value !== $("p2").value) throw new Error("The two passwords don't match.");
+        const r = await call({ action: "set_password", password: $("p1").value });
+        say("Password saved.", "ok");
+        $("app").innerHTML = `<section>${next(r)}</section>`;
+        history.replaceState(null, "", location.pathname);
+      } catch (err) { say(err.message, "bad"); b.disabled = false; }
+    };
+  } catch (e) { $("app").innerHTML = ""; say(e.message, "bad"); }
+})();
+}
+</script>
+</body></html>

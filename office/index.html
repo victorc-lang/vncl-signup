@@ -247,6 +247,7 @@ async function companyView(id) {
      <button class="ghost" onclick="vOpen('onboarding-docs','${esc(x.front_path)}')">Front</button>${x.back_path ? `<button class="ghost" onclick="vOpen('onboarding-docs','${esc(x.back_path)}')">Back</button>` : ""}${actionBtns("company_driver_documents", x)}</div>`).join("") || `<p class="note">No documents yet.</p>`}
    <div class="card" style="background:#fff;margin-top:10px"><b>Login</b>
     ${d.profile_id ? (() => { const pr = people[d.profile_id] || {}; return `<div class="row"><span class="grow">${esc(d.email)} · ${pr.timesheet_only ? "Hours only" : "Full driver app"} ${pr.active === false ? `<span class="tag bad">turned off</span>` : `<span class="tag ok">active</span>`}</span></div>
+      <button data-lg="setup_link:${d.id}">Send set-up link</button>
       <button class="ghost" data-lg="reset_password:${d.id}">Reset password</button>
       <button class="ghost" data-lg="set_mode:${d.id}:${pr.timesheet_only ? "full" : "timesheet"}">Switch to ${pr.timesheet_only ? "full driver app" : "hours only"}</button>
       <button class="${pr.active === false ? "" : "no"}" data-lg="set_active:${d.id}:${pr.active === false ? "on" : "off"}">${pr.active === false ? "Turn login back on" : "Turn login off"}</button>`; })()
@@ -280,6 +281,19 @@ async function companyView(id) {
     const r = await fetch(URL_ + "/functions/v1/office-users", { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({ error: "No answer from the server." })); if (j.error) throw new Error(j.error); return j;
   };
+  const showSetup = (did, j) => {
+    const name = drv.find(x => x.id === did)?.full_name || "";
+    const link = new URL("../setup/", location.href).href + "#" + j.setup_token;
+    const how = j.timesheet_only
+      ? `After that, open V&CL Hours on your phone and sign in: ${new URL("../hours/", location.href).href}\nOn iPhone, tap Share, then Add to Home Screen, so it opens like an app.`
+      : "After that, open the V&CL Driver app on your company phone and sign in.";
+    const msg = `Hi ${name},\n\nYour V&CL driver login is ready. Your username is ${j.email}.\n\nOpen this private link to choose your password (it works once and expires in 7 days):\n${link}\n\n${how}\n\nQuestions? Call the V&CL office.\nDon't share this link.`;
+    $("pw-" + did).innerHTML = `<p class="ok"><b>Set-up link ready.</b> It works once and expires in 7 days.</p>
+      <a class="btn" style="display:inline-block;text-decoration:none;font-weight:700;padding:10px 14px;border-radius:9px;background:var(--acc);color:#111;margin:6px 6px 0 0" href="mailto:${encodeURIComponent(j.email)}?subject=${encodeURIComponent("Your V&CL driver login")}&body=${encodeURIComponent(msg)}">Email driver</a>
+      <button class="ghost" id="cpm-${did}">Copy message (for a text)</button>
+      <p class="note">Email driver opens your own email program with the message ready. Check it and press Send.</p>`;
+    $("cpm-" + did).onclick = async () => { try { await navigator.clipboard.writeText(msg); say("Message copied. Paste it into a text to the driver.", "ok"); } catch { say("Could not copy. Use Email driver instead.", "bad"); } };
+  };
   const showPw = (did, j) => { $("pw-" + did).innerHTML = `<p class="ok"><b>Give these to the driver (shown only now):</b></p><div class="copy"><input readonly id="pwv-${did}" value="${esc("Email: " + j.email + "   Password: " + j.password)}"><button id="pwc-${did}">Copy</button></div>
     <p class="note">Android: open the V&amp;CL Driver app and sign in. iPhone: open <a href="${esc(new URL("../hours/", location.href).href)}" target="_blank" rel="noopener">${esc(new URL("../hours/", location.href).href)}</a> and sign in.</p>`;
     $("pwc-" + did).onclick = () => { $("pwv-" + did).select(); navigator.clipboard?.writeText($("pwv-" + did).value); say("Copied.", "ok"); }; };
@@ -289,7 +303,7 @@ async function companyView(id) {
       const em = $("em-" + did).value.trim().toLowerCase();
       if (em !== (drv.find(x => x.id === did).email || "").toLowerCase()) await q(db.from("company_drivers").update({ email: em }).eq("id", did));
       const j = await callUsers({ action: "create_login", company_driver_id: did, mode: $("md-" + did).value });
-      await loadBasics(); await companyView(id); showPw(did, j); say("Login created.", "ok");
+      await loadBasics(); await companyView(id); showSetup(did, j); say("Login created. Send the driver the set-up link.", "ok");
     } catch (e) { say(e.message, "bad"); b.disabled = false; }
   });
   app.querySelectorAll("[data-lg]").forEach(b => b.onclick = async () => {
@@ -297,7 +311,7 @@ async function companyView(id) {
     if (action === "set_active" && v === "off" && !confirm("Turn off this driver's login? They will be signed out and can't sign in until you turn it back on.")) return;
     try {
       const j = await callUsers({ action, company_driver_id: did, mode: v, active: v === "on" });
-      await loadBasics(); await companyView(id); if (j.password) showPw(did, j); say("Saved.", "ok");
+      await loadBasics(); await companyView(id); if (j.setup_token) showSetup(did, j); else if (j.password) showPw(did, j); say("Saved.", "ok");
     } catch (e) { say(e.message, "bad"); }
   });
   app.querySelectorAll("[data-dr]").forEach(b => b.onclick = async () => { const [rid, st] = b.dataset.dr.split(":"); await q(db.from("company_drivers").update({ status: st }).eq("id", rid)); companyView(id); });
