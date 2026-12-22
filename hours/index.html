@@ -74,14 +74,15 @@ async function refresh() {
   try {
     const from = localDay(new Date(Date.now() - 14 * 864e5));
     const p = await q(db.from("profiles").select("id,full_name,company_id,home_base_id").eq("id", me.id).single());
-    const [days, company, bases, trucks] = await Promise.all([
+    const [days, company, bases, trucks, docs] = await Promise.all([
       q(db.from("duty_days").select("*").eq("driver_id", me.id).gte("day", from).order("day", { ascending: false })),
       p.company_id ? q(db.from("companies").select("legal_name,dba,usdot_number,mc_number,address").eq("id", p.company_id).maybeSingle()) : null,
       q(db.from("home_bases").select("id,name,address,is_default")),
       q(db.from("trucks").select("id,number")),
+      q(db.from("driver_documents").select("kind,status,expires_on,created_at").eq("driver_id", me.id).order("created_at", { ascending: false })),
     ]);
     const base = bases.find(b => b.id === p.home_base_id) || bases.find(b => b.is_default) || bases[0] || null;
-    rec = { profile: p, company, base, days, trucks: Object.fromEntries(trucks.map(t => [t.id, t.number])), savedAt: new Date().toISOString() };
+    rec = { profile: p, company, base, days, docs, trucks: Object.fromEntries(trucks.map(t => [t.id, t.number])), savedAt: new Date().toISOString() };
     localStorage.setItem("vncl_rec", JSON.stringify(rec)); online = true;
   } catch (e) {
     rec = JSON.parse(localStorage.getItem("vncl_rec") || "null"); online = false;
@@ -112,6 +113,16 @@ function draw() {
        <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="cert" style="width:24px;min-height:24px"> I certify these hours are true and correct.</label>
        <button id="sign" ${d.off_duty_at ? "" : "disabled"}>Sign</button>${d.off_duty_at ? "" : `<p class="note">End your day first, then sign.</p>`}`}`}
   </section>
+  <h2 id="docs">My documents</h2>
+  <section>${[["license", "Driver license"], ["medical", "Medical card (DOT medical certificate)"]].map(([k, l]) => { const d = (rec.docs || []).find(x => x.kind === k);
+     const left = d ? Math.round((new Date(d.expires_on + "T12:00:00") - new Date()) / 864e5) : null;
+     return `<div class="line"><span>${l}</span><b class="${!d || d.status === "rejected" || left < 0 ? "bad" : left <= 30 ? "flag" : "ok"}">${!d ? "needed" : d.status === "rejected" ? "rejected, send again" : left < 0 ? "expired" : (d.status === "verified" ? "OK" : "waiting for V&CL") + " · expires " + dayLabel(d.expires_on)}</b></div>`; }).join("")}
+   <form id="fdoc"><label for="dk">Document</label><select id="dk" style="font:inherit;width:100%;min-height:48px;border:1px solid var(--line);border-radius:9px;padding:6px 10px"><option value="license">Driver license</option><option value="medical">Medical card</option></select>
+    <div class="two"><div><label for="dn">Number (license only)</label><input id="dn"></div><div><label for="ds">State</label><input id="ds" maxlength="2"></div></div>
+    <label for="de">Expiration date</label><input id="de" type="date" required>
+    <label for="df">Photo of the front</label><input id="df" type="file" accept="image/*,application/pdf" capture="environment" required>
+    <label for="db">Photo of the back (license only)</label><input id="db" type="file" accept="image/*,application/pdf" capture="environment">
+    <button id="dsend">Send document</button></form></section>
   <h2>Pulled over?</h2>
   <section><p class="note">Show the officer your hours, or send them as a PDF. Today counts as 1 day.</p>
    <div class="chips">${[3, 8, 14].map(n => `<button aria-pressed="${n === count}" data-n="${n}">${n} days</button>`).join("")}</div>
@@ -124,6 +135,19 @@ function draw() {
   drawList();
   app.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { count = +b.dataset.n; app.querySelectorAll("[data-n]").forEach(x => x.setAttribute("aria-pressed", x === b)); drawList(); });
   const act = (id, f) => { const b = $(id); if (b) b.onclick = async () => { b.disabled = true; say(""); try { await f(); } catch (e) { say(e.message || "Something went wrong.", "bad"); } b.disabled = false; }; };
+  $("fdoc").onsubmit = async e => {
+    e.preventDefault(); const b = $("dsend"); b.disabled = true; say("Sending…");
+    try {
+      const kind = $("dk").value, ts = Date.now();
+      const up = async (f, side) => { if (!f) return null; if (f.size > 15 * 1024 * 1024) throw new Error("Photo is too big (15 MB max).");
+        const ext = (f.type === "application/pdf" ? "pdf" : (f.name.split(".").pop() || "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "");
+        const path = `${me.id}/docs/${kind}-${side}-${ts}.${ext}`;
+        const { error } = await db.storage.from("truck-media").upload(path, f, { contentType: f.type || "image/jpeg" }); if (error) throw error; return path; };
+      const front = await up($("df").files[0], "front"), back = await up($("db").files[0], "back");
+      await q(db.from("driver_documents").insert({ driver_id: me.id, kind, number: $("dn").value.trim() || null, state: $("ds").value.trim().toUpperCase() || null, expires_on: $("de").value, front_path: front, back_path: back, status: "pending" }));
+      await refresh(); say("Sent. V&CL will check it.", "ok"); location.hash = "docs";
+    } catch (err) { say(err.message || "Could not send.", "bad"); b.disabled = false; }
+  };
   act("startD", async () => { await q(db.from("duty_days").insert({ driver_id: me.id, day: today, on_duty_at: new Date().toISOString(), home_base_id: rec.base?.id || null })); await refresh(); say("You are on duty.", "ok"); });
   act("endD", async () => { await q(db.from("duty_days").update({ off_duty_at: new Date().toISOString() }).eq("id", d.id)); await refresh(); say("Released from duty. Now sign your hours.", "ok"); });
   act("sign", async () => {

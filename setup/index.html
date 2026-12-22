@@ -53,7 +53,7 @@ const next = s => s.timesheet_only
         if ($("p1").value !== $("p2").value) throw new Error("The two passwords don't match.");
         const r = await call({ action: "set_password", password: $("p1").value });
         say("Password saved.", "ok");
-        $("app").innerHTML = `<section>${next(r)}</section>`;
+        $("app").innerHTML = `<section>${next(r)}</section><section><b>Next: send your driver license and medical card.</b><p class="note">Sign in on the V&amp;CL Hours page and scroll to My documents. Have the cards ready to photograph.</p><a class="btn" href="${esc(hoursUrl)}#docs">Send my documents</a></section>`;
         history.replaceState(null, "", location.pathname);
       } catch (err) { say(err.message, "bad"); b.disabled = false; }
     };

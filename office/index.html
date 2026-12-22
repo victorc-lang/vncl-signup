@@ -189,6 +189,11 @@ async function companyView(id) {
     q(db.from("onboarding_links").select("id,purpose,sent_to,expires_at,revoked,last_used_at,created_at").eq("company_id", id).order("created_at", { ascending: false })),
     q(db.from("company_waivers").select("*").eq("company_id", id)),
   ]);
+  // Documents the driver sent from their own login count the same as ones the company sent.
+  const pids = drv.map(d => d.profile_id).filter(Boolean);
+  const own = pids.length ? await q(db.from("driver_documents").select("*").in("driver_id", pids)) : [];
+  drv.forEach(d => { d.company_driver_documents = [...(d.company_driver_documents || []).map(x => ({ ...x, _t: "company_driver_documents", _b: "onboarding-docs" })),
+    ...own.filter(x => x.driver_id === d.profile_id).map(x => ({ ...x, _t: "driver_documents", _b: "truck-media", _own: true }))]; });
   const yr = new Date().getFullYear(), today = new Date().toISOString().slice(0, 10);
   const okIns = ins.find(i => i.status === "verified" && i.received_from_agent && i.expires_on >= today);
   const okW9 = docs.some(d => d.kind === "w9" && d.status === "verified");
@@ -244,7 +249,7 @@ async function companyView(id) {
   <h2>Drivers (${drv.length})</h2>
   ${drv.map(d => `<section><div class="row"><b class="grow">${esc(d.full_name)}</b>${stTag(d.status)}<span class="note">${esc(d.email || "")} ${esc(d.phone || "")}</span>${d.profile_id ? `<span class="tag ok">has app account</span>` : `<span class="tag">no app account yet</span>`}</div>
    ${(d.company_driver_documents || []).map(x => `<div class="row" style="margin-top:8px"><span class="grow">${x.kind === "license" ? "Driver license" : "Medical certificate"} ${esc(x.number || "")} ${esc(x.state || "")} ${esc(x.license_class || "")}</span>${stTag(x.status)}${expTag(x.expires_on)}
-     <button class="ghost" onclick="vOpen('onboarding-docs','${esc(x.front_path)}')">Front</button>${x.back_path ? `<button class="ghost" onclick="vOpen('onboarding-docs','${esc(x.back_path)}')">Back</button>` : ""}${actionBtns("company_driver_documents", x)}</div>`).join("") || `<p class="note">No documents yet.</p>`}
+     ${x._own ? `<span class="tag">sent by driver</span>` : ""}<button class="ghost" onclick="vOpen('${x._b}','${esc(x.front_path)}')">Front</button>${x.back_path ? `<button class="ghost" onclick="vOpen('${x._b}','${esc(x.back_path)}')">Back</button>` : ""}${actionBtns(x._t, x)}</div>`).join("") || `<p class="note">No documents yet.</p>`}
    <div class="card" style="background:#fff;margin-top:10px"><b>Login</b>
     ${d.profile_id ? (() => { const pr = people[d.profile_id] || {}; return `<div class="row"><span class="grow">${esc(d.email)} · ${pr.timesheet_only ? "Hours only" : "Full driver app"} ${pr.active === false ? `<span class="tag bad">turned off</span>` : `<span class="tag ok">active</span>`}</span></div>
       <button data-lg="setup_link:${d.id}">Send set-up link</button>
