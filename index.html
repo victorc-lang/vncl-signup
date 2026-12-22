@@ -63,30 +63,32 @@ function companyView(s) {
   const w9 = (s.company_docs || []).some(d => d.kind === "w9");
   const ucr = (s.company_docs || []).filter(d => d.kind === "ucr").map(d => d.ucr_year);
   const yr = new Date().getFullYear();
+  const nn = k => (s.not_needed || []).includes(k);
   $("title").textContent = "Carrier sign-up: " + (c.legal_name || "your company");
   $("intro").textContent = "Fill in your company, add each driver with their license and medical certificate, and upload your W-9 and UCR receipt. Your insurance agent sends the insurance certificate through their own link. V&CL reviews everything before you get your phones.";
   $("app").innerHTML = `
   <h2>1. Company</h2>
   <section><form id="fCompany" class="grid">
-    ${[["legal_name","Legal company name",c.legal_name],["dba","DBA (if any)",c.dba],["usdot_number","USDOT number",c.usdot_number],["mc_number","MC number",c.mc_number],
+    ${[["legal_name","Legal company name",c.legal_name],["dba","DBA (if any)",c.dba],...(nn("usdot") ? [] : [["usdot_number","USDOT number",c.usdot_number]]),...(nn("mc") ? [] : [["mc_number","MC number",c.mc_number]]),
        ["owner_name","Owner name",c.owner_name],["phone","Phone",c.phone],["email","Email",c.email],["address","Business address",c.address]]
       .map(([n,l,v]) => `<div><label for="c_${n}">${l}</label><input id="c_${n}" name="${n}" value="${esc(v)}"></div>`).join("")}
-    <div><label for="c_mc_active_since">MC active since</label><input type="date" id="c_mc_active_since" name="mc_active_since" value="${esc(c.mc_active_since)}"></div>
+    ${nn("mc") || nn("mc_180_days") ? "" : `<div><label for="c_mc_active_since">MC active since</label><input type="date" id="c_mc_active_since" name="mc_active_since" value="${esc(c.mc_active_since)}"></div>`}
     <div><button type="submit">Save company</button></div>
   </form></section>
 
   <h2>2. Company documents</h2>
   <section>
-    <span class="tag ${w9 ? "ok" : "wait"}">W-9: ${w9 ? "received" : "needed"}</span>
-    <span class="tag ${ucr.includes(yr) ? "ok" : "wait"}">UCR ${yr}: ${ucr.includes(yr) ? "received" : "needed"}</span>
-    <span class="tag ${s.insurance_received ? "ok" : "wait"}">Insurance: ${s.insurance_received ? "received from agent" : "waiting for your agent"}</span>
-    <form id="fW9"><label for="w9file">W-9 (PDF or photo)</label><input type="file" id="w9file" name="file" accept="application/pdf,image/*" required><button type="submit" class="alt">Upload W-9</button></form>
-    <form id="fUcr" class="grid">
+    ${nn("w9") ? "" : `<span class="tag ${w9 ? "ok" : "wait"}">W-9: ${w9 ? "received" : "needed"}</span>`}
+    ${nn("ucr") ? "" : `<span class="tag ${ucr.includes(yr) ? "ok" : "wait"}">UCR ${yr}: ${ucr.includes(yr) ? "received" : "needed"}</span>`}
+    ${nn("insurance") ? "" : `<span class="tag ${s.insurance_received ? "ok" : "wait"}">Insurance: ${s.insurance_received ? "received from agent" : "waiting for your agent"}</span>`}
+    ${nn("w9") ? "" : `<form id="fW9"><label for="w9file">W-9 (PDF or photo)</label><input type="file" id="w9file" name="file" accept="application/pdf,image/*" required><button type="submit" class="alt">Upload W-9</button></form>`}
+    ${nn("ucr") ? "" : `<form id="fUcr" class="grid">
       <div><label for="ucryear">UCR year</label><select id="ucryear" name="ucr_year"><option>${yr}</option><option>${yr + 1}</option></select></div>
       <div><label for="ucrfile">UCR paid receipt</label><input type="file" id="ucrfile" name="file" accept="application/pdf,image/*" required></div>
       <div><button type="submit" class="alt">Upload UCR</button></div>
-    </form>
-    <p class="note">The certificate of insurance must come from your insurance agent. V&CL sends your agent a separate link.</p>
+    </form>`}
+    ${nn("w9") && nn("ucr") ? `<p class="note">No company documents needed.</p>` : ""}
+    ${nn("insurance") ? "" : `<p class="note">The certificate of insurance must come from your insurance agent. V&CL sends your agent a separate link.</p>`}
   </section>
 
   <h2>3. Drivers</h2>
@@ -113,8 +115,8 @@ function companyView(s) {
   </section>`;
   const bind = (id, action, done) => { const f = $(id); if (f) f.addEventListener("submit", e => submit(e, action, f, done)); };
   bind("fCompany", "save_company", "Company saved.");
-  bind("fW9", "company_doc", "W-9 uploaded.", ); $("fW9").insertAdjacentHTML("beforeend", '<input type="hidden" name="kind" value="w9">');
-  bind("fUcr", "company_doc", "UCR receipt uploaded."); $("fUcr").insertAdjacentHTML("beforeend", '<input type="hidden" name="kind" value="ucr">');
+  bind("fW9", "company_doc", "W-9 uploaded.", ); $("fW9")?.insertAdjacentHTML("beforeend", '<input type="hidden" name="kind" value="w9">');
+  bind("fUcr", "company_doc", "UCR receipt uploaded."); $("fUcr")?.insertAdjacentHTML("beforeend", '<input type="hidden" name="kind" value="ucr">');
   bind("fDriver", "add_driver", "Driver added. Now add their license and medical certificate.");
   document.querySelectorAll(".fDoc").forEach(f => f.addEventListener("submit", e => {
     f.insertAdjacentHTML("beforeend", `<input type="hidden" name="company_driver_id" value="${esc(f.dataset.id)}">`);

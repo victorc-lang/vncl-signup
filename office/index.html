@@ -181,12 +181,13 @@ async function companiesView(id) {
   };
 }
 async function companyView(id) {
-  const [c, ins, docs, drv, links] = await Promise.all([
+  const [c, ins, docs, drv, links, waivers] = await Promise.all([
     q(db.from("companies").select("*").eq("id", id).single()),
     q(db.from("company_insurance").select("*").eq("company_id", id).order("created_at", { ascending: false })),
     q(db.from("company_documents").select("*").eq("company_id", id).order("created_at", { ascending: false })),
     q(db.from("company_drivers").select("*, company_driver_documents(*)").eq("company_id", id).order("full_name")),
     q(db.from("onboarding_links").select("id,purpose,sent_to,expires_at,revoked,last_used_at,created_at").eq("company_id", id).order("created_at", { ascending: false })),
+    q(db.from("company_waivers").select("*").eq("company_id", id)),
   ]);
   const yr = new Date().getFullYear(), today = new Date().toISOString().slice(0, 10);
   const okIns = ins.find(i => i.status === "verified" && i.received_from_agent && i.expires_on >= today);
@@ -195,7 +196,15 @@ async function companyView(id) {
   const mc180 = c.mc_active_since && daysLeft(c.mc_active_since) <= -180;
   const docOk = (d, k) => (d.company_driver_documents || []).some(x => x.kind === k && x.status === "verified" && x.expires_on >= today);
   const drvOk = drv.length > 0 && drv.filter(d => d.status !== "rejected").every(d => docOk(d, "license") && docOk(d, "medical"));
-  const ready = c.usdot_number && c.mc_number && okIns && okW9 && okUcr && mc180 && drvOk;
+  const ITEMS = [["usdot", "USDOT number", !!c.usdot_number], ["mc", "MC number", !!c.mc_number], ["mc_180_days", "MC active 180+ days", !!mc180],
+    ["insurance", "Insurance certificate from the agent, verified, not expired", !!okIns], ["w9", "W-9 verified", okW9], ["ucr", `UCR paid for ${yr}, verified`, okUcr],
+    ["driver_docs", "Every driver has a verified license and medical certificate", drvOk]];
+  const wv = k => waivers.find(w => w.item === k);
+  const ready = ITEMS.every(([k, , ok]) => ok || wv(k));
+  const checkRow = ([k, label, ok]) => { const w = wv(k);
+    if (ok) return `<li>✅ ${label}</li>`;
+    if (w) return `<li>${w.kind === "not_applicable" ? "➖" : "⏭️"} ${label} <span class="tag ${w.kind === "skipped" ? "wait" : ""}">${w.kind === "not_applicable" ? "doesn't apply" : "skipped for now"}</span><br><span class="note">${esc(w.reason)} · ${pname(w.set_by)} ${dt(w.set_at)}</span> <button class="ghost" data-unw="${w.id}">Undo</button></li>`;
+    return `<li>❌ ${label}<br><button class="ghost" data-w="${k}:not_applicable">Doesn't apply</button><button class="ghost" data-w="${k}:skipped">Skip for now</button></li>`; };
   const actionBtns = (table, row) => row.status === "pending" ? `<button data-v="${table}:${row.id}:verified">Verify</button><button class="no" data-v="${table}:${row.id}:rejected">Reject</button>` : `<button class="ghost" data-v="${table}:${row.id}:pending">Undo</button>`;
   app.innerHTML = `<button class="ghost" id="back">← All companies</button>
   <div class="row"><h1 class="grow">${esc(c.legal_name)}</h1>${stTag(c.status)}</div>
@@ -208,12 +217,10 @@ async function companyView(id) {
    <button class="alt">Save details</button></form>
    <p class="note">Check DOT and MC status on <a href="https://safer.fmcsa.dot.gov/CompanySnapshot.aspx" target="_blank" rel="noopener">FMCSA SAFER</a> until the automatic daily check is turned on.</p>
   </section>
-  <section><h2 style="margin-top:0">Approval checklist</h2><ul class="need">
-   ${yes(c.usdot_number, "USDOT number")}${yes(c.mc_number, "MC number")}${yes(mc180, "MC active 180+ days")}
-   ${yes(okIns, "Insurance certificate from the agent, verified, not expired")}${yes(okW9, "W-9 verified")}${yes(okUcr, `UCR paid for ${yr}, verified`)}
-   ${yes(drvOk, "Every driver has a verified license and medical certificate")}</ul>
+  <section><h2 style="margin-top:0">Approval checklist</h2><p class="note">Mark an item "Doesn't apply" if the company never needs it (the sign-up page stops asking for it), or "Skip for now" to approve without it and get it later.</p><ul class="need">
+   ${ITEMS.map(checkRow).join("")}</ul>
    ${c.status === "approved" ? `<p class="ok"><b>Approved ${dd(c.approved_at?.slice(0, 10))}</b></p><button class="no" id="susp">Suspend company</button>`
-     : `<button id="appr" ${ready ? "" : "disabled"}>Approve company</button>${ready ? "" : `<p class="note">Approve unlocks when every line is checked.</p>`}${c.status === "suspended" ? "" : `<button class="no" id="susp">Suspend</button>`}`}
+     : `<button id="appr" ${ready ? "" : "disabled"}>Approve company</button>${ready ? "" : `<p class="note">Approve unlocks when every line is checked, doesn't apply, or is skipped.</p>`}${c.status === "suspended" ? "" : `<button class="no" id="susp">Suspend</button>`}`}
   </section></div>
 
   <h2>Sign-up links</h2>
@@ -252,6 +259,13 @@ async function companyView(id) {
     await q(db.from(t).update({ status: st, verified_by: st === "pending" ? null : me.id, verified_at: st === "pending" ? null : new Date().toISOString() }).eq("id", rid));
     companyView(id);
   });
+  app.querySelectorAll("[data-w]").forEach(b => b.onclick = async () => {
+    const [item, kind] = b.dataset.w.split(":");
+    const reason = (prompt(kind === "not_applicable" ? "Why doesn't this apply? (for example: intrastate only, no MC)" : "Why skip it for now?") || "").trim();
+    if (reason.length < 3) return say("Add a short reason first.", "bad");
+    await q(db.from("company_waivers").insert({ company_id: id, item, kind, reason, set_by: me.id })); companyView(id);
+  });
+  app.querySelectorAll("[data-unw]").forEach(b => b.onclick = async () => { await q(db.from("company_waivers").delete().eq("id", b.dataset.unw)); companyView(id); });
   app.querySelectorAll("[data-dr]").forEach(b => b.onclick = async () => { const [rid, st] = b.dataset.dr.split(":"); await q(db.from("company_drivers").update({ status: st }).eq("id", rid)); companyView(id); });
   app.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { await q(db.from("onboarding_links").update({ revoked: true }).eq("id", b.dataset.rev)); companyView(id); });
   const mk = purpose => async () => {
